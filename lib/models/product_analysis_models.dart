@@ -274,35 +274,3 @@ class ProductAnalysisResult {
   @override
   String toString() => 'ProductAnalysisResult(product: $productName, stores: ${priceHistoryByStore.length})';
 }
-
-/// Information sur un produit unique (pour la liste de sélection)
-class UniqueProductInfo {
-  final String productId;
-  final String productName;
-  final String? brand;
-  final String? barcode;
-  final String? imageUrl;
-  final String? nutriscore;
-  final int scanCount;
-  final double averagePrice;
-  final DateTime lastScanDate;
-  final List<String> storeNames;
-  final List<String>? categories;
-
-  UniqueProductInfo({
-    required this.productId,
-    required this.productName,
-    this.brand,
-    this.barcode,
-    this.imageUrl,
-    this.nutriscore,
-    required this.scanCount,
-    required this.averagePrice,
-    required this.lastScanDate,
-    required this.storeNames,
-    this.categories,
-  });
-
-  @override
-  String toString() => 'UniqueProductInfo(name: $productName, scans: $scanCount, avgPrice: $averagePrice)';
-}

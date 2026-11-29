@@ -10,7 +10,6 @@ import 'screens/my_list_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/session_detail_screen.dart';
-import 'screens/product_selection_screen.dart';
 import 'screens/product_detail_screen.dart';
 import 'services/scan_repository.dart';
 import 'services/mistral_service.dart';
@@ -77,9 +76,9 @@ class _MainScreenState extends State<MainScreen> {
   // ne sont pas reconstruits avec MainScreen
   final ValueNotifier<List<ScanSession>> _sessionsListenable = ValueNotifier(const []);
 
-  // Onglet Produits : chaque demande (recherche, « Tout voir ») le rouvre sur une vue
+  // Onglet Produits : chaque demande (recherche, « Tout voir ») le rouvre sur une puce
   int _productsRequest = 0;
-  ProductsView _productsView = ProductsView.whereToBuy;
+  ProductsFilter _productsFilter = ProductsFilter.all;
   bool _productsFocusSearch = false;
   String _productsQuery = '';
 
@@ -170,12 +169,12 @@ class _MainScreenState extends State<MainScreen> {
 
   void _goToTab(int index) => setState(() => _currentIndex = index);
 
-  /// Onglet Produits sur une vue donnée, éventuellement curseur dans la
+  /// Onglet Produits sur une puce donnée, éventuellement curseur dans la
   /// recherche ou recherche déjà remplie
-  void _openProducts({ProductsView view = ProductsView.whereToBuy, bool focusSearch = false, String query = ''}) {
+  void _openProducts({ProductsFilter filter = ProductsFilter.all, bool focusSearch = false, String query = ''}) {
     setState(() {
       _productsRequest++;
-      _productsView = view;
+      _productsFilter = filter;
       _productsFocusSearch = focusSearch;
       _productsQuery = query;
       _currentIndex = productsTab;
@@ -208,12 +207,6 @@ class _MainScreenState extends State<MainScreen> {
         initialTabIndex: initialTabIndex,
         onChanged: _reloadSessions,
       ),
-    ));
-  }
-
-  void _openProductSelection() {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ProductSelectionScreen(repository: _repository, onChanged: _reloadSessions),
     ));
   }
 
@@ -283,22 +276,21 @@ class _MainScreenState extends State<MainScreen> {
         onScanTicket: () => _openScanner(barcode: false),
         onSearch: () => _openProducts(focusSearch: true),
         onSeeProducts: _openProducts,
-        onSeeIncreases: () => _openProducts(view: ProductsView.evolution),
+        onSeeIncreases: () => _openProducts(filter: ProductsFilter.increases),
         onProductTap: _openProductDetail,
         categories: _categories,
         onCategoryTap: (label) => _openProducts(query: label),
         onOpenBasket: () => _goToTab(listTab),
       ),
       ProductsScreen(
-        key: const ValueKey('products_screen'),
+        // Nouvelle demande (recherche, catégorie, « Tout voir ») : écran recréé sur la puce demandée
+        key: ValueKey('products_screen_$_productsRequest'),
         sessions: _sessions,
         categories: _categories,
-        requestId: _productsRequest,
-        initialView: _productsView,
+        initialFilter: _productsFilter,
         focusSearch: _productsFocusSearch,
         initialQuery: _productsQuery,
         onProductTap: _openProductDetail,
-        onAllProducts: _openProductSelection,
       ),
       MyListScreen(
         key: const ValueKey('my_list_screen'),

@@ -8,6 +8,14 @@
 
 ## 📋 Historique des versions
 
+### v2.3.0 — 2026-11-29 — Onglet Produits : une seule liste
+
+- **Modifié** : l'onglet **Produits** devient une seule liste (`ProductsScreen`) : chaque produit avec sa photo, « 3 prix · 2 magasins » et son meilleur prix (en vert « chez Leclerc » s'il est moins cher qu'ailleurs). Les produits relevés le plus récemment viennent en premier ; un tap ouvre la fiche sur l'onglet Magasins
+- **Ajouté** : puces **Tous · En hausse · En baisse · Catégories**, avec leur nombre. En hausse / En baisse : le prix avant et après dans le même magasin, l'écart en % et en €, et le magasin moins cher pour une hausse ; un tap ouvre la fiche sur l'onglet Évolution. Catégories : toutes les marques d'une catégorie, du moins cher au plus cher au kg / L (`CategoryGroupCard`)
+- **Modifié** : la recherche tolérante (accents, début de mot, faute de frappe, marque, catégorie, magasin, code-barres) est **en bas de l'écran**, sous le pouce, au-dessus de la barre du bas. Elle filtre la puce affichée. La recherche de l'accueil y place le curseur, un raccourci de catégorie la remplit, « Ce qui a augmenté › Tout voir » ouvre la puce En hausse
+- **Supprimé** : l'écran **Tous mes produits** (`ProductSelectionScreen`, son icône et son modèle `UniqueProductInfo`) et les onglets provisoires « Où acheter » / « Évolution » (`ProductsTab`, `PricesTab`)
+- **Modifié** : tests de l'onglet Produits réécrits (`tabs_test.dart` : liste, recherche, recherche déjà remplie, En hausse / En baisse, Catégories, état vide) ; le test de la liste des produits de `product_corrections_test.dart` passe par le nouvel onglet ; `product_selection_screen_test.dart` supprimé avec l'écran
+
 ### v2.2.0 — 2026-11-29 — Parcours en rayon : scanner plein écran et Résultat du scan
 
 - **Modifié** : le bouton **Scanner** ouvre un scanner plein écran et la caméra s'allume tout de suite : un seul tap entre l'ouverture de l'app et le scan (avant : 3, avec le choix du magasin et le bouton SCANNER). Viseur néon (`ScanViewfinder` : fond assombri, coins lumineux, ligne de balayage), bascule **Code-barres / Ticket** en haut, flash, consigne et **Choisir une photo** (lecture d'un code-barres sur une photo de la galerie) en bas, sous le pouce
@@ -374,9 +382,9 @@
 - **Sauvegarde automatique après chaque scan**
 
 ### 🏷️ Produits
-- **Où acheter** : pour chaque produit, le magasin le moins cher et son prix dans les autres magasins avec l'écart, les plus gros écarts en premier, puis les produits vus dans un seul magasin. Recherche tolérante (accents, début de mot, faute de frappe, marque, catégorie, magasin) et vue **Par catégorie** (au kg / L)
-- **Évolution** : **Ce qui a augmenté** et **Ce qui a baissé** depuis ton achat précédent du même produit dans le même magasin, avec le magasin où il est moins cher
-- **Tous mes produits** (icône de la barre du haut) : la liste complète des produits scannés, avec tri et filtres
+- **Une seule liste** : chaque produit avec sa photo, le nombre de prix relevés et de magasins, et son meilleur prix (en vert avec le magasin s'il est moins cher qu'ailleurs) ; les plus récents d'abord
+- **Puces** : **Tous**, **En hausse** et **En baisse** (prix avant / après dans le même magasin, et le magasin moins cher pour une hausse), **Catégories** (toutes les marques, du moins cher au plus cher au kg / L)
+- **Recherche en bas de l'écran**, sous le pouce : nom, marque, catégorie, magasin ou code-barres, sans souci d'accents ni de faute de frappe
 - **Fiche produit** (en touchant un produit) : évolution, magasins, catégorie, fiche Open Food Facts, avec **Pas le bon produit ?** et **Supprimer**. Toucher un magasin permet de le changer (pour ce produit ou partout), de corriger son dernier prix ou de le retirer ; **Ajouter un prix dans un magasin** sans scanner
 - **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1.49 €/L`)
 
@@ -544,13 +552,12 @@ prix_vif/
 │   │   ├── home_screen.dart          # Accueil : recherche, deux scans, panier, derniers scans, hausses
 │   │   ├── scan_screen.dart          # Scanner plein écran : caméra, code-barres, ticket, hors-ligne, prix enregistrés
 │   │   ├── scan_result_screen.dart   # Résultat du scan : produit, comparatif, prix et magasin pré-rempli
-│   │   ├── products_screen.dart      # Onglet Produits : où acheter, évolution des prix
+│   │   ├── products_screen.dart      # Onglet Produits : liste unique, puces, recherche en bas
 │   │   ├── my_list_screen.dart       # Onglet Ma liste : où faire mes courses
 │   │   ├── profile_screen.dart       # Onglet Profil : relevés, historique, magasins, export, réglages
 │   │   ├── stores_screen.dart        # Mes magasins : ajouter, renommer, retirer
 │   │   ├── history_screen.dart       # Historique des scans (depuis le Profil)
 │   │   ├── session_detail_screen.dart # Détails d'une session
-│   │   ├── product_selection_screen.dart # Liste des produits scannés (recherche, tri, filtres)
 │   │   └── product_detail_screen.dart    # Fiche produit : chargement + onglets
 │   │
 │   └── widgets/
@@ -563,7 +570,8 @@ prix_vif/
 │       ├── nav_buttons.dart          # Bouton Retour et boutons ronds des barres d'app
 │       ├── magic_title.dart          # Titres néon
 │       ├── logo.dart                  # Logo de l'application
-│       ├── dashboard/                 # Contenus des onglets Produits et Ma liste (où acheter, évolution, magasins) et briques communes
+│       ├── category_group_card.dart  # Une catégorie : toutes les marques au kg / L (onglet Produits)
+│       ├── dashboard/                 # Contenu de l'onglet Ma liste (magasins, panier) et briques communes
 │       ├── product_detail/            # Onglets de la fiche produit (fiche, évolution, magasins, catégorie) et feuille d'un magasin
 │       └── scan/                      # Composants du scanner (viseur, bascule code-barres / ticket, choix du magasin, zone ticket, confirmation, clé Mistral)
 │
@@ -628,7 +636,7 @@ prix_vif/
 9. **Persistance automatique** : La session complète est sauvegardée en base
 
 ### 🏷️ Comparer les prix
-- **Produits** (barre du bas) : où chaque produit est le moins cher et combien il coûte ailleurs ; la recherche retrouve un produit par son nom, sa marque, sa catégorie ou un magasin ; la vue **Évolution** montre ce qui a augmenté ou baissé
+- **Produits** (barre du bas) : tous tes produits avec leur meilleur prix ; la recherche en bas retrouve un produit par son nom, sa marque, sa catégorie ou un magasin ; les puces **En hausse** et **En baisse** montrent ce qui a changé, **Catégories** compare les marques au kg / L
 - **Ma liste** (barre du bas) : le magasin le moins cher pour ton panier habituel, et ce que chaque magasin a de moins cher
 - Touche un produit pour ouvrir sa fiche ; sur la fiche, touche un magasin pour le modifier
 
@@ -714,7 +722,7 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 29 Novembre 2026 (v2.2.0 — voir Historique des versions)*
+*Dernière mise à jour : 29 Novembre 2026 (v2.3.0 — voir Historique des versions)*
 *Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
 *Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
-*Statut : ✅ Scanner plein écran en un tap avec Résultat du scan (comparatif, magasin pré-rempli, enregistrement et annulation), nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*
+*Statut : ✅ Onglet Produits en une seule liste (puces Tous / En hausse / En baisse / Catégories, recherche en bas), scanner plein écran en un tap avec Résultat du scan (comparatif, magasin pré-rempli, enregistrement et annulation), nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*

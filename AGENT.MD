@@ -409,11 +409,11 @@ Règle : tout nouveau calcul d'analyse va dans `lib/analytics/` avec ses tests ;
 
 - `MainScreen` (`main.dart`) : `IndexedStack` de 4 onglets (Accueil 0, Produits 1, Ma liste 2, Profil 3) et `AppNavBar` (`lib/widgets/app_nav_bar.dart`), dont le bouton Scanner central (`nav_scan`) appelle `_openScanner`. L'app s'ouvre sur l'Accueil.
 - Le scanner n'est plus un onglet : `_openScanner(barcode:)` pousse un `ScanScreen` plein écran (nouvelle instance à chaque ouverture) avec `requestedBarcodeMode` et un `onBack` qui ferme la route. Au retour, les sessions sont rechargées.
-- Les écrans de détail s'ouvrent par `Navigator.push` : fiche produit (`_openProductDetail`, onglet choisi par l'appelant : 2 Magasins, 1 Évolution), Tous mes produits, historique (`_openHistory`), détail d'une session, Mes magasins. L'historique est poussé avec un `ValueListenableBuilder` sur `_sessionsListenable`, mis à jour par `_reloadSessions`, car une route poussée n'est pas reconstruite avec `MainScreen`.
+- Les écrans de détail s'ouvrent par `Navigator.push` : fiche produit (`_openProductDetail`, onglet choisi par l'appelant : 2 Magasins, 1 Évolution), historique (`_openHistory`), détail d'une session, Mes magasins. L'historique est poussé avec un `ValueListenableBuilder` sur `_sessionsListenable`, mis à jour par `_reloadSessions`, car une route poussée n'est pas reconstruite avec `MainScreen`.
 - `_reloadSessions` ignore une base pas encore ouverte (tap juste au lancement) : l'ouverture rechargera.
 - Bouton retour d'Android : `PopScope(canPop: Accueil)` ; depuis un autre onglet, il affiche l'Accueil. Il n'y a plus d'historique des onglets ni de bouton Accueil (`AppHomeButton` et `AppNavigation` supprimés).
 - Accueil (`home_screen.dart`) : `_SearchHeader` fixe en haut (logo et barre de recherche, hors du `ListView`, comme Leboncoin), puis une liste de sections. Les raccourcis de catégorie (`_CategoryShortcuts`, icône par mots-clés avec `categoryIcon`) viennent de `stats.categoryGroups`, 8 au plus, affichés à partir de 3 ; un rond appelle `_openProducts(query: libellé)`, repris par `ProductsTab.initialQuery`. La carte du panier (`home_basket`) appelle `onOpenBasket`, qui affiche l'onglet Ma liste. L'Accueil ne reçoit que les sessions, les catégories et des callbacks. `DashboardStats.fromSessions` fournit le panier (`shoppingBasket`), « Où économiser » (les 3 premiers `productPrices` avec `hasPriceDifference`, déjà triés par écart), les hausses (`increases`) et les prix par magasin des derniers scans (pastille « Meilleur prix » / « +x € »). La recherche appelle `_openProducts(focusSearch: true)`. Pas de tuiles de scan (le bouton central les remplace) : `_FirstScanCard` n'apparaît que sans aucun scan.
-- Onglet Produits (`products_screen.dart`, provisoire) : `DefaultTabController` « Où acheter » (`ProductsTab`) / « Évolution » (`PricesTab`), recréé à chaque `_productsRequest` pour s'ouvrir sur la vue demandée (`ProductsView`) et, depuis la recherche de l'accueil, avec le curseur dans la recherche.
+- Onglet Produits (`products_screen.dart`, v2.3.0) : une seule liste. `_entries` part de `stats.productPrices` (produits vus dans un magasin) et y ajoute, depuis `groupByProduct(ProductObservation.fromSessions)`, le nombre de prix relevés, la dernière vraie image et la date du dernier relevé. Puces `ProductsFilter` : `all` (les plus récents d'abord, par pertinence en recherche), `increases` / `decreases` (`stats.increases` / `decreases`, des `PriceChange`), `categories` (`stats.categoryGroups` dans des `CategoryGroupCard`). La recherche (`ProductSearchQuery`) est le `bottomNavigationBar` du `Scaffold` de l'onglet, avec 34 px de marge sous le champ pour le bouton Scanner qui dépasse de la barre du bas. `MainScreen` recrée l'écran à chaque `_productsRequest` (clé) avec `initialFilter`, `focusSearch` et `initialQuery`.
 - Onglet Ma liste (`my_list_screen.dart`, provisoire) : `StoresTab` (panier habituel et ce que chaque magasin a de moins cher).
 - Panier (`ShoppingBasketAnalysis`, v2.1.1) : aucun prix estimé. Seuls les produits relevés dans au moins deux magasins (`BasketProduct.isCompared`) comptent. Classement par indice de prix (moyenne de prix / prix le plus bas relevé, sur les produits comparés du magasin) ; chaque magasin est ensuite comparé au moins cher sur leurs produits communs (`commonWithBest`, `total`, `bestTotal`). `comparisonStore` : le magasin au plus gros surcoût parmi ceux qui ont au moins `minCommonProducts` (3) produits communs avec le moins cher ; `null` = pas de conclusion (la carte de l'Accueil est masquée). `calculate` renvoie `null` si aucun produit n'est relevé dans deux magasins.
 - Onglet Profil (`profile_screen.dart`) : statistiques (`ProductObservation`), historique, Mes magasins (`stores_screen.dart` : `addCustomStore`, `renameStore`, `removeStore`), export CSV (`shareArticlesCsv`), clé Mistral (`showMistralSettingsDialog`), retrait de la démo (`removeDemoData`).
@@ -430,7 +430,7 @@ Refonte de la navigation guidée par la Règle 0 de `CLAUDE.md` : situation prio
 |---|---|---|---|
 | 1 | v2.0.0 → v2.1.1 | Barre du bas et bouton Scanner central, Accueil, Profil | ✅ fait |
 | 2 | v2.2.0 | Parcours en rayon : scanner plein écran et écran Résultat du scan | ✅ fait |
-| 3 | v2.3.0 | Onglet Produits unique | ⏳ à faire |
+| 3 | v2.3.0 | Onglet Produits unique | ✅ fait |
 | 4 | v2.4.0 | Fiche produit sur une page | ⏳ à faire |
 | 5 | v2.5.0 | Ma liste : vraie liste de courses | ⏳ à faire |
 
@@ -451,7 +451,7 @@ Refonte de la navigation guidée par la Règle 0 de `CLAUDE.md` : situation prio
 - Ticket : le magasin est demandé, pré-rempli, dans la confirmation du ticket.
 - Le style de l'écran Résultat du scan a été validé sur un prototype construit avec les vrais composants (néon, verre dépoli, `MagicButton`).
 
-### Étape 3 — Onglet Produits unique (v2.3.0)
+### Étape 3 — Onglet Produits unique ✅ (v2.3.0)
 
 - Une seule liste : image, nom, « N prix · N magasins », meilleur prix en vert avec le magasin ; un tap ouvre la fiche.
 - Puces : Tous · En hausse · En baisse · Catégories.
@@ -481,7 +481,7 @@ Refonte de la navigation guidée par la Règle 0 de `CLAUDE.md` : situation prio
 
 ### Points ouverts
 
-- Recherche de l'onglet Produits : en bas (Règle 0, par défaut) ou en haut comme sur les maquettes de référence.
+- Recherche de l'onglet Produits : placée en bas en v2.3.0 (Règle 0, sous le pouce) ; à remonter en haut, comme sur les maquettes de référence, si l'usage le demande.
 - Catégories Open Food Facts dont le nom français manque : affichées en anglais (« Confectionary based spreads ») ; à corriger avant d'afficher plus de raccourcis de catégorie.
 - Données de démo : un seul produit relevé dans deux magasins, donc pas de conclusion du panier dans la démo.
 
