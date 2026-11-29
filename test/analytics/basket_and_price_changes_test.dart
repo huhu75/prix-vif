@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:prix_vif/analytics/analytics.dart';
 import 'package:prix_vif/models.dart';
-import 'package:prix_vif/widgets/dashboard/prices_tab.dart';
 import 'package:prix_vif/widgets/dashboard/stores_tab.dart';
 
 final _start = DateTime(2026, 11, 1);
@@ -198,40 +197,6 @@ void main() {
     testWidgets('« Où faire mes courses ? » sans données explique quoi faire', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body: BasketCard(analysis: null))));
       expect(find.textContaining('le même produit dans deux magasins'), findsOneWidget);
-    });
-
-    testWidgets('onglet Prix : hausse avec magasin moins cher, baisse, tap vers la fiche', (tester) async {
-      final changes = PriceChange.calculate([
-        _trip('t1', 0, [_buy('Lait', 1.00, 'Carrefour', 0), _buy('Pain', 2.00, 'Carrefour', 0)]),
-        _trip('t2', 3, [_buy('Lait', 0.95, 'Leclerc', 3)]),
-        _trip('t3', 7, [_buy('Lait', 1.07, 'Carrefour', 7), _buy('Pain', 1.80, 'Carrefour', 7)]),
-      ]);
-      String? tapped;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: PricesTab(
-            increases: changes.where((c) => c.isIncrease).toList(),
-            decreases: changes.where((c) => !c.isIncrease).toList(),
-            onProductTap: (id, _) => tapped = id,
-          ),
-        ),
-      ));
-
-      expect(find.text('+7 %'), findsOneWidget);
-      expect(find.text('1.07 € chez Carrefour (avant 1.00 €)'), findsOneWidget);
-      expect(find.text('Moins cher chez Leclerc : 0.95 €'), findsOneWidget);
-      expect(find.text('−10 %'), findsOneWidget);
-
-      await tester.tap(find.text('Lait'));
-      expect(tapped, 'ean_Lait');
-    });
-
-    testWidgets('onglet Prix vide', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: PricesTab(increases: const [], decreases: const [], onProductTap: (_, _) {})),
-      ));
-      expect(find.text('Aucune hausse depuis tes derniers achats.'), findsOneWidget);
-      expect(find.text('Aucune baisse depuis tes derniers achats.'), findsOneWidget);
     });
   });
 }

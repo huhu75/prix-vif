@@ -6,7 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:prix_vif/models.dart';
 import 'package:prix_vif/screens/product_detail_screen.dart';
-import 'package:prix_vif/screens/product_selection_screen.dart';
+import 'package:prix_vif/screens/products_screen.dart';
 import 'package:prix_vif/services/open_food_facts_service.dart';
 import 'package:prix_vif/services/product_analysis_service.dart';
 import 'package:prix_vif/services/scan_repository.dart';
@@ -185,15 +185,15 @@ void main() {
     });
   });
 
-  testWidgets('la liste « Analyser un produit » ouvre la fiche avec tous les scans du produit', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: ProductSelectionScreen(repository: repository)));
-    await _settle(tester);
+  testWidgets('l\'onglet Produits ouvre la fiche avec le code-barres : tous les scans du produit', (tester) async {
+    String? opened;
+    final sessions = await tester.runAsync(() => repository.getAllScans());
+    await tester.pumpWidget(MaterialApp(
+      home: ProductsScreen(sessions: sessions!, onProductTap: (id, _, {initialTabIndex = 0}) => opened = id),
+    ));
 
     await tester.tap(find.text('Lessive'));
-    await _settle(tester);
-
-    final detail = tester.widget<ProductDetailScreen>(find.byType(ProductDetailScreen));
-    expect(detail.productId, 'faux');
-    expect(repository.countProductArticles(detail.productId), 2);
+    expect(opened, 'faux');
+    expect(repository.countProductArticles(opened!), 2);
   });
 }

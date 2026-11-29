@@ -1,34 +1,48 @@
-// Onglet Produits : où chaque produit est le moins cher, et l'évolution des prix
-// (version provisoire, remplacée par la liste unique à l'étape suivante)
+// Onglet Produits : une seule liste de tes produits, avec le magasin le moins
+// cher, des puces (Tous, En hausse, En baisse, Catégories) et la recherche en
+// bas de l'écran, sous le pouce
 import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
 import '../models.dart';
 import '../models/product_category.dart';
 import '../theme.dart';
+import '../utils/product_search.dart';
+import '../widgets/category_group_card.dart';
+import '../widgets/dashboard/dashboard_card.dart';
 import '../widgets/dashboard/empty_dashboard_state.dart';
-import '../widgets/dashboard/prices_tab.dart';
-import '../widgets/dashboard/products_tab.dart';
 import '../widgets/magic_title.dart';
-import '../widgets/nav_buttons.dart';
 import 'home_screen.dart' show ProductTap;
 
-/// Vues de l'onglet Produits
-enum ProductsView { whereToBuy, evolution }
+/// Puces de l'onglet Produits
+enum ProductsFilter { all, increases, decreases, categories }
 
-class ProductsScreen extends StatelessWidget {
+/// Un produit de la liste : prix par magasin, nombre de prix relevés, image
+class _ProductEntry {
+  final ProductStorePrices prices;
+  final int priceCount;
+  final String? imageUrl;
+  final DateTime lastDate;
+  final ProductCategory? category;
+
+  _ProductEntry({
+    required this.prices,
+    required this.priceCount,
+    required this.imageUrl,
+    required this.lastDate,
+    required this.category,
+  });
+}
+
+class ProductsScreen extends StatefulWidget {
   final List<ScanSession> sessions;
 
   /// Catégorie de chaque produit (clé produit → catégorie)
   final Map<String, ProductCategory> categories;
   final ProductTap onProductTap;
 
-  /// « Tous mes produits » (liste complète avec tri et filtres)
-  final VoidCallback? onAllProducts;
-
-  /// Chaque nouvelle valeur rouvre l'onglet sur [initialView]
-  final int requestId;
-  final ProductsView initialView;
+  /// Puce choisie à l'ouverture (ex. « En hausse » depuis l'accueil)
+  final ProductsFilter initialFilter;
 
   /// Curseur dans la recherche à l'ouverture (recherche de l'accueil)
   final bool focusSearch;
@@ -36,81 +50,522 @@ class ProductsScreen extends StatelessWidget {
   /// Recherche déjà remplie (raccourci de catégorie de l'accueil)
   final String initialQuery;
 
-  // Onglets de la fiche produit
-  static const int _evolutionTab = 1;
-  static const int _storesTab = 2;
-
   const ProductsScreen({
     super.key,
     required this.sessions,
     this.categories = const {},
     required this.onProductTap,
-    this.onAllProducts,
-    this.requestId = 0,
-    this.initialView = ProductsView.whereToBuy,
+    this.initialFilter = ProductsFilter.all,
     this.focusSearch = false,
     this.initialQuery = '',
   });
 
-  PreferredSizeWidget _appBar({PreferredSizeWidget? tabs}) => AppBar(
-        title: const NeonTitle(text: 'PRODUITS', fontSize: 20),
-        actions: [
-          if (onAllProducts != null)
-            AppNavActionButton(
-              key: const ValueKey('products_all'),
-              icon: Icons.inventory_2_outlined,
-              tooltip: 'Tous mes produits',
-              onPressed: onAllProducts!,
-            ),
-          const SizedBox(width: 8),
-        ],
-        bottom: tabs,
+  @override
+  State<ProductsScreen> createState() => _ProductsScreenState();
+}
+
+class _ProductsScreenState extends State<ProductsScreen> {
+  // Onglets de la fiche produit
+  static const int _evolutionTab = 1;
+  static const int _storesTab = 2;
+
+  late final TextEditingController _search = TextEditingController(text: widget.initialQuery);
+  final FocusNode _searchFocus = FocusNode();
+  late ProductSearchQuery _query = ProductSearchQuery(widget.initialQuery);
+  late ProductsFilter _filter = widget.initialFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusSearch) WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(String value) => setState(() => _query = ProductSearchQuery(value));
+
+  void _clearQuery() {
+    _search.clear();
+    _setQuery('');
+  }
+
+  /// Tous les produits vus dans un magasin, avec leurs relevés
+  List<_ProductEntry> _entries(DashboardStats stats) {
+    final groups = groupByProduct(ProductObservation.fromSessions(widget.sessions));
+    return [
+      for (final prices in stats.productPrices)
+        if (groups[prices.productKey] case final observations?)
+          _ProductEntry(
+            prices: prices,
+            priceCount: observations.length,
+            imageUrl: _imageOf(observations),
+            lastDate: observations.map((o) => o.date).reduce((a, b) => a.isAfter(b) ? a : b),
+            category: stats.categoryOf(prices),
+          ),
+    ];
+  }
+
+  /// Image du relevé le plus récent qui en a une vraie
+  static String? _imageOf(List<ProductObservation> observations) {
+    final sorted = [...observations]..sort((a, b) => b.date.compareTo(a.date));
+    for (final o in sorted) {
+      final url = o.item.imageUrl;
+      if (url != null && url.startsWith('http') && !url.contains('placeholder')) return url;
+    }
+    return null;
+  }
+
+  double? _scoreOf(_ProductEntry entry) => _query.score(
+        name: entry.prices.name,
+        brand: entry.prices.brand,
+        categories: [?entry.category?.label],
+        stores: entry.prices.storePrices.map((p) => p.storeName),
+        barcode: entry.prices.productKey.startsWith('bc_') ? entry.prices.productKey.substring(3) : null,
       );
+
+  /// Produits de la puce Tous : les plus pertinents d'abord en recherche,
+  /// sinon les plus récemment relevés
+  List<_ProductEntry> _visibleEntries(List<_ProductEntry> entries) {
+    if (_query.isEmpty) return [...entries]..sort((a, b) => b.lastDate.compareTo(a.lastDate));
+    final scored = [
+      for (final entry in entries)
+        if (_scoreOf(entry) case final score?) (entry: entry, score: score),
+    ]..sort((a, b) {
+        final byScore = b.score.compareTo(a.score);
+        return byScore != 0 ? byScore : b.entry.lastDate.compareTo(a.entry.lastDate);
+      });
+    return [for (final s in scored) s.entry];
+  }
+
+  bool _changeMatches(PriceChange change) =>
+      _query.matches(name: change.name, brand: change.brand, stores: [change.storeName, ?change.cheaperStore]);
+
+  bool _groupMatches(CategoryGroup group) =>
+      _query.isEmpty ||
+      _query.matches(name: group.category.label) ||
+      group.offers.any((o) => _query.matches(name: o.name, brand: o.brand, stores: [o.storeName]));
 
   @override
   Widget build(BuildContext context) {
-    if (sessions.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppTheme.backgroundDark,
-        appBar: _appBar(),
-        body: const EmptyDashboardState(),
-      );
+    final appBar = AppBar(title: const NeonTitle(text: 'PRODUITS', fontSize: 20));
+    if (widget.sessions.isEmpty) {
+      return Scaffold(backgroundColor: AppTheme.backgroundDark, appBar: appBar, body: const EmptyDashboardState());
     }
-    final stats = DashboardStats.fromSessions(sessions, categories: categories);
-    return DefaultTabController(
-      // Nouvelle demande (recherche, « Tout voir ») : repartir de la vue demandée
-      key: ValueKey('products_tabs_$requestId'),
-      length: 2,
-      initialIndex: initialView.index,
-      child: Scaffold(
-        backgroundColor: AppTheme.backgroundDark,
-        appBar: _appBar(
-          tabs: const TabBar(
-            indicatorColor: AppTheme.primary,
-            labelColor: AppTheme.primary,
-            unselectedLabelColor: AppTheme.textSecondary,
-            tabs: [
-              Tab(key: ValueKey('products_view_where'), icon: Icon(Icons.local_offer_outlined), text: 'Où acheter'),
-              Tab(key: ValueKey('products_view_evolution'), icon: Icon(Icons.trending_up), text: 'Évolution'),
-            ],
+
+    final stats = DashboardStats.fromSessions(widget.sessions, categories: widget.categories);
+    final entries = _entries(stats);
+    final imageByProduct = {for (final e in entries) e.prices.productId: e.imageUrl};
+    final increases = stats.increases.where(_changeMatches).toList();
+    final decreases = stats.decreases.where(_changeMatches).toList();
+    final groups = stats.categoryGroups.where(_groupMatches).toList();
+    final visible = _visibleEntries(entries);
+
+    final counts = {
+      ProductsFilter.all: visible.length,
+      ProductsFilter.increases: increases.length,
+      ProductsFilter.decreases: decreases.length,
+      ProductsFilter.categories: groups.length,
+    };
+
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundDark,
+      appBar: appBar,
+      body: Column(
+        children: [
+          _FilterChips(selected: _filter, counts: counts, onSelected: (f) => setState(() => _filter = f)),
+          Expanded(
+            child: switch (_filter) {
+              ProductsFilter.all => _list(
+                  [
+                    for (final entry in visible)
+                      _ProductRow(
+                        entry: entry,
+                        onTap: () =>
+                            widget.onProductTap(entry.prices.productId, entry.prices.name, initialTabIndex: _storesTab),
+                      ),
+                  ],
+                  empty: _query.isEmpty
+                      ? 'Scanne des produits en magasin : ils apparaîtront ici avec le magasin le moins cher.'
+                      : 'Aucun produit ne correspond à « ${_search.text.trim()} ».',
+                ),
+              ProductsFilter.increases || ProductsFilter.decreases => _list(
+                  [
+                    for (final change in _filter == ProductsFilter.increases ? increases : decreases)
+                      _ChangeRow(
+                        change: change,
+                        imageUrl: imageByProduct[change.productId],
+                        onTap: () => widget.onProductTap(change.productId, change.name, initialTabIndex: _evolutionTab),
+                      ),
+                  ],
+                  header: 'Par rapport à ton achat précédent du même produit, dans le même magasin',
+                  empty: _filter == ProductsFilter.increases
+                      ? 'Aucune hausse depuis tes derniers achats.'
+                      : 'Aucune baisse depuis tes derniers achats.',
+                ),
+              ProductsFilter.categories => _list(
+                  [
+                    for (final group in groups)
+                      CategoryGroupCard(
+                        group: group,
+                        onProductTap: (id, name) => widget.onProductTap(id, name, initialTabIndex: _storesTab),
+                      ),
+                  ],
+                  header: 'Toutes les marques d\'une catégorie, du moins cher au plus cher au kg / L',
+                  empty: _query.isEmpty
+                      ? 'Aucune catégorie pour l\'instant : elles arrivent d\'Open Food Facts au scan, ou se '
+                          'choisissent depuis la fiche d\'un produit.'
+                      : 'Aucune catégorie ne correspond à « ${_search.text.trim()} ».',
+                ),
+            },
           ),
+        ],
+      ),
+      // Recherche sous le pouce (au-dessus de la barre du bas et du bouton Scanner)
+      bottomNavigationBar: _SearchBar(
+        controller: _search,
+        focusNode: _searchFocus,
+        onChanged: _setQuery,
+        onClear: _clearQuery,
+      ),
+    );
+  }
+
+  Widget _list(List<Widget> rows, {required String empty, String? header}) {
+    return ListView(
+      key: ValueKey('products_list_${_filter.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        if (header != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(header, style: const TextStyle(color: AppTheme.textMuted, fontSize: 12)),
+          ),
+        if (rows.isEmpty)
+          Container(
+            key: const ValueKey('products_empty'),
+            padding: const EdgeInsets.all(18),
+            decoration: AppTheme.glassmorphism(),
+            child: Text(empty, style: const TextStyle(color: AppTheme.textSecondary, height: 1.4)),
+          )
+        else
+          for (final row in rows) Padding(padding: const EdgeInsets.only(bottom: 10), child: row),
+      ],
+    );
+  }
+}
+
+/// Puces Tous · En hausse · En baisse · Catégories, avec leur nombre
+class _FilterChips extends StatelessWidget {
+  final ProductsFilter selected;
+  final Map<ProductsFilter, int> counts;
+  final ValueChanged<ProductsFilter> onSelected;
+
+  const _FilterChips({required this.selected, required this.counts, required this.onSelected});
+
+  static const _labels = {
+    ProductsFilter.all: ('Tous', Icons.local_offer_outlined),
+    ProductsFilter.increases: ('En hausse', Icons.trending_up),
+    ProductsFilter.decreases: ('En baisse', Icons.trending_down),
+    ProductsFilter.categories: ('Catégories', Icons.category_outlined),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 54,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+        children: [
+          for (final filter in ProductsFilter.values) ...[
+            _chip(filter),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(ProductsFilter filter) {
+    final (label, icon) = _labels[filter]!;
+    final isSelected = filter == selected;
+    final color = switch (filter) {
+      ProductsFilter.increases => AppTheme.error,
+      ProductsFilter.decreases => AppTheme.success,
+      _ => AppTheme.primary,
+    };
+    return GestureDetector(
+      key: ValueKey('products_filter_${filter.name}'),
+      onTap: () => onSelected(filter),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: isSelected
+              ? LinearGradient(colors: [color.withValues(alpha: 0.45), color.withValues(alpha: 0.2)])
+              : null,
+          color: isSelected ? null : AppTheme.surfaceDark,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: isSelected ? color : AppTheme.surfaceLight),
+          boxShadow: isSelected ? [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 10)] : null,
         ),
-        body: TabBarView(
+        child: Row(
           children: [
-            ProductsTab(
-              products: stats.productPrices,
-              categoryGroups: stats.categoryGroups,
-              categoryOf: stats.categoryOf,
-              autofocusSearch: focusSearch,
-              initialQuery: initialQuery,
-              onProductTap: (id, name) => onProductTap(id, name, initialTabIndex: _storesTab),
-            ),
-            PricesTab(
-              increases: stats.increases,
-              decreases: stats.decreases,
-              onProductTap: (id, name) => onProductTap(id, name, initialTabIndex: _evolutionTab),
+            Icon(icon, size: 16, color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary),
+            const SizedBox(width: 6),
+            Text(
+              '$label ${counts[filter] ?? 0}',
+              style: TextStyle(
+                color: isSelected ? AppTheme.textPrimary : AppTheme.textSecondary,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Vignette d'un produit : sa photo, sinon une icône
+class _ProductImage extends StatelessWidget {
+  final String? url;
+
+  const _ProductImage({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final image = url;
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: image != null ? 0.95 : 0.06),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: image != null
+          ? Image.network(
+              image,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted),
+            )
+          : const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted),
+    );
+  }
+}
+
+/// Une ligne en verre dépoli qui ouvre la fiche du produit
+class _GlassRow extends StatelessWidget {
+  final Key rowKey;
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _GlassRow({required this.rowKey, required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: AppTheme.glassmorphism().copyWith(borderRadius: radius),
+        child: InkWell(
+          key: rowKey,
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(padding: const EdgeInsets.all(12), child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un produit : photo, nom, nombre de prix relevés, magasin le moins cher
+class _ProductRow extends StatelessWidget {
+  final _ProductEntry entry;
+  final VoidCallback onTap;
+
+  const _ProductRow({required this.entry, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final prices = entry.prices;
+    final cheapest = prices.cheapest;
+    final compared = prices.hasPriceDifference;
+    final stores = prices.storeCount;
+    final brand = prices.brand == null || prices.brand!.trim().isEmpty ? '' : '${prices.brand} · ';
+    return _GlassRow(
+      rowKey: ValueKey('product_row_${prices.productId}'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          _ProductImage(url: entry.imageUrl),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  prices.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$brand${entry.priceCount} prix · $stores magasin${stores > 1 ? 's' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatEuros(cheapest.price),
+                style: TextStyle(
+                  color: compared ? AppTheme.success : AppTheme.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+              Text(
+                compared ? 'chez ${cheapest.storeName}' : cheapest.storeName,
+                style: TextStyle(color: compared ? AppTheme.success : AppTheme.textMuted, fontSize: 12),
+              ),
+            ],
+          ),
+          const Icon(Icons.chevron_right, color: AppTheme.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+/// Une hausse ou une baisse : prix avant / après dans le même magasin
+class _ChangeRow extends StatelessWidget {
+  final PriceChange change;
+  final String? imageUrl;
+  final VoidCallback onTap;
+
+  const _ChangeRow({required this.change, required this.imageUrl, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = change.isIncrease ? AppTheme.error : AppTheme.success;
+    return _GlassRow(
+      rowKey: ValueKey('change_row_${change.productId}_${change.storeName}'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          _ProductImage(url: imageUrl),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  change.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatEuros(change.latestPrice)} chez ${change.storeName} (avant ${formatEuros(change.previousPrice)})',
+                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
+                if (change.isIncrease && change.cheaperStore != null)
+                  Text(
+                    'Moins cher chez ${change.cheaperStore} : ${formatEuros(change.cheaperPrice!)}',
+                    style: const TextStyle(color: AppTheme.success, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatSignedPercent(change.percent),
+                style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              Text(formatSignedEuros(change.amount), style: TextStyle(color: color, fontSize: 12)),
+            ],
+          ),
+          const Icon(Icons.chevron_right, color: AppTheme.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+/// Recherche en bas de l'écran (au-dessus de la barre du bas)
+class _SearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const _SearchBar({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      // Marge du bas : le bouton Scanner dépasse de la barre du bas
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 34),
+      decoration: BoxDecoration(
+        color: AppTheme.backgroundDark,
+        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+      ),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (_, value, _) => TextField(
+          key: const ValueKey('products_search'),
+          controller: controller,
+          focusNode: focusNode,
+          onChanged: onChanged,
+          textInputAction: TextInputAction.search,
+          style: const TextStyle(color: AppTheme.textPrimary),
+          decoration: InputDecoration(
+            hintText: 'Chercher : produit, marque, magasin',
+            prefixIcon: const Icon(Icons.search, color: AppTheme.primary),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(icon: const Icon(Icons.close), tooltip: 'Effacer', onPressed: onClear),
+            filled: true,
+            fillColor: AppTheme.surfaceDark,
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(26),
+              borderSide: BorderSide(color: AppTheme.primary.withValues(alpha: 0.45)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(26),
+              borderSide: BorderSide(color: AppTheme.primary.withValues(alpha: 0.45)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(26),
+              borderSide: const BorderSide(color: AppTheme.primary, width: 1.5),
+            ),
+          ),
         ),
       ),
     );

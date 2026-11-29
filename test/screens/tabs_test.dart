@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:prix_vif/analytics/analytics.dart';
 import 'package:prix_vif/models.dart';
+import 'package:prix_vif/models/product_category.dart';
 import 'package:prix_vif/screens/my_list_screen.dart';
 import 'package:prix_vif/screens/products_screen.dart';
 import 'package:prix_vif/screens/profile_screen.dart';
@@ -60,58 +61,91 @@ void main() {
   }
 
   group('Produits', () {
-    Widget products(List<ScanSession> sessions, {ProductsView view = ProductsView.whereToBuy, VoidCallback? onAll}) {
+    Widget products(List<ScanSession> sessions, {ProductsFilter filter = ProductsFilter.all, String query = ''}) {
       openedProduct = null;
       openedTab = null;
       return MaterialApp(
-        home: ProductsScreen(sessions: sessions, initialView: view, onProductTap: onProductTap, onAllProducts: onAll),
+        home: ProductsScreen(
+          sessions: sessions,
+          initialFilter: filter,
+          initialQuery: query,
+          onProductTap: onProductTap,
+        ),
       );
     }
 
-    testWidgets('où chaque produit est le moins cher, la fiche s\'ouvre sur Magasins', (tester) async {
+    testWidgets('une seule liste : chaque produit avec son magasin le moins cher, fiche sur Magasins', (tester) async {
       await tester.pumpWidget(products(_sessions()));
 
-      expect(find.text('Où acheter'), findsOneWidget);
-      expect(find.text('Évolution'), findsOneWidget);
-      expect(find.text('Où chaque produit est le moins cher'), findsOneWidget);
-      expect(find.text('1.20 €  (+0.21 €)'), findsOneWidget);
-      expect(find.text('Vu seulement chez Carrefour'), findsOneWidget);
+      for (final label in ['Tous 2', 'En hausse 1', 'En baisse 0', 'Catégories 0']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      // Lait : 3 prix, 2 magasins, le moins cher chez Leclerc ; Beurre : un seul magasin
+      expect(find.text('Marque · 3 prix · 2 magasins'), findsOneWidget);
+      expect(find.text('chez Leclerc'), findsOneWidget);
+      expect(find.text('Marque · 2 prix · 1 magasin'), findsOneWidget);
 
       await tester.tap(find.text('Lait'));
       expect((openedProduct, openedTab), ('lait', 2));
     });
 
-    testWidgets('la recherche filtre les produits', (tester) async {
+    testWidgets('la recherche en bas filtre la liste (accents, magasin)', (tester) async {
       await tester.pumpWidget(products(_sessions()));
-      await tester.enterText(find.byKey(const ValueKey('dashboard_product_search')), 'beur');
+      await tester.enterText(find.byKey(const ValueKey('products_search')), 'beur');
       await tester.pump();
       expect(find.text('Beurre'), findsOneWidget);
       expect(find.text('Lait'), findsNothing);
 
-      await tester.enterText(find.byKey(const ValueKey('dashboard_product_search')), 'xyz');
+      await tester.enterText(find.byKey(const ValueKey('products_search')), 'leclerc');
+      await tester.pump();
+      expect(find.text('Lait'), findsOneWidget);
+      expect(find.text('Beurre'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('products_search')), 'xyz');
       await tester.pump();
       expect(find.text('Aucun produit ne correspond à « xyz ».'), findsOneWidget);
     });
 
-    testWidgets('vue Évolution : une hausse ouvre la fiche sur Évolution', (tester) async {
-      await tester.pumpWidget(products(_sessions(), view: ProductsView.evolution));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Ce qui a augmenté'), findsOneWidget);
-      expect(find.text('+20 %'), findsOneWidget);
-      await tester.tap(find.text('Lait'));
-      expect((openedProduct, openedTab), ('lait', 1));
+    testWidgets('recherche déjà remplie (raccourci de catégorie de l\'accueil)', (tester) async {
+      await tester.pumpWidget(products(_sessions(), query: 'lait'));
+      expect(find.text('Lait'), findsOneWidget);
+      expect(find.text('Beurre'), findsNothing);
     });
 
-    testWidgets('« Tous mes produits » et état vide', (tester) async {
-      var opened = 0;
-      await tester.pumpWidget(products(_sessions(), onAll: () => opened++));
-      await tester.tap(find.byKey(const ValueKey('products_all')));
-      expect(opened, 1);
+    testWidgets('En hausse : avant / après, magasin moins cher, fiche sur Évolution', (tester) async {
+      await tester.pumpWidget(products(_sessions(), filter: ProductsFilter.increases));
 
+      expect(find.text('+20 %'), findsOneWidget);
+      expect(find.text('1.20 € chez Carrefour (avant 1.00 €)'), findsOneWidget);
+      expect(find.text('Moins cher chez Leclerc : 0.99 €'), findsOneWidget);
+
+      await tester.tap(find.text('Lait'));
+      expect((openedProduct, openedTab), ('lait', 1));
+
+      await tester.tap(find.byKey(const ValueKey('products_filter_decreases')));
+      await tester.pump();
+      expect(find.text('Aucune baisse depuis tes derniers achats.'), findsOneWidget);
+    });
+
+    testWidgets('Catégories : toutes les marques d\'une catégorie', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: ProductsScreen(
+          sessions: _sessions(),
+          categories: const {'bc_lait': ProductCategory(id: 'en:milks', label: 'Laits')},
+          initialFilter: ProductsFilter.categories,
+          onProductTap: onProductTap,
+        ),
+      ));
+      expect(find.text('Laits'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('products_filter_all')));
+      await tester.pump();
+      expect(find.text('Beurre'), findsOneWidget);
+    });
+
+    testWidgets('sans scan : état vide, sans puces', (tester) async {
       await tester.pumpWidget(products(const []));
       expect(find.text('Aucune donnée'), findsOneWidget);
-      expect(find.byType(TabBar), findsNothing);
+      expect(find.byKey(const ValueKey('products_filter_all')), findsNothing);
     });
   });
 
