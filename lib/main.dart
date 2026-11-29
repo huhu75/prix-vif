@@ -298,6 +298,8 @@ class _MainScreenState extends State<MainScreen> {
         key: const ValueKey('my_list_screen'),
         sessions: _sessions,
         onProductTap: _openProductDetail,
+        repository: _repository,
+        onListChanged: _reloadSessions,
       ),
       ProfileScreen(
         key: const ValueKey('profile_screen'),

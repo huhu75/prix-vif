@@ -12,6 +12,7 @@ import '../widgets/nav_buttons.dart';
 import '../widgets/price_advice_card.dart';
 import '../widgets/price_card.dart';
 import '../widgets/scan/store_picker_sheet.dart';
+import '../widgets/shopping_list_quantity_sheet.dart';
 import '../widgets/store_prices_card.dart';
 
 /// Ce que l'utilisateur fait du résultat d'un scan
@@ -49,6 +50,9 @@ class ScanResultScreen extends StatefulWidget {
   /// Conseil d'achat pour un magasin et un prix saisi (équivalent moins cher de la catégorie)
   final PriceAdvice Function(String store, double? price)? advise;
 
+  /// Ajoute le produit scanné à la liste de courses avec la quantité choisie (v2.5.0)
+  final Future<void> Function(double quantity)? onAddToList;
+
   const ScanResultScreen({
     super.key,
     required this.barcode,
@@ -57,6 +61,7 @@ class ScanResultScreen extends StatefulWidget {
     this.initialStore,
     this.knownStores = const [],
     this.advise,
+    this.onAddToList,
   });
 
   @override
@@ -90,6 +95,21 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     final store = _store;
     if (price == null || store == null) return;
     Navigator.of(context).pop(ScanSaved(price: price, store: store));
+  }
+
+  /// « Dans ma liste » : quantité choisie, puis ajout via [widget.onAddToList]
+  Future<void> _addToList() async {
+    final onAdd = widget.onAddToList;
+    if (onAdd == null) return;
+    final name = widget.product?.name ?? widget.knownPrices?.name ?? 'Produit inconnu';
+    final quantity = await showShoppingListQuantitySheet(
+      context,
+      productName: name,
+      initialQuantity: 1,
+      alreadyInList: false,
+    );
+    if (quantity == null || !mounted) return;
+    await onAdd(quantity);
   }
 
   @override
@@ -285,11 +305,27 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 icon: Icons.check,
                 onPressed: typed == null || store == null ? null : _save,
               ),
-              TextButton.icon(
-                key: const ValueKey('scan_result_skip'),
-                onPressed: () => Navigator.of(context).pop(const ScanSkipped()),
-                icon: const Icon(Icons.qr_code_scanner, size: 18),
-                label: const Text('Scanner le suivant sans enregistrer'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  if (widget.onAddToList != null)
+                    Flexible(
+                      child: TextButton.icon(
+                        key: const ValueKey('scan_result_add_to_list'),
+                        onPressed: _addToList,
+                        icon: const Icon(Icons.playlist_add, size: 18),
+                        label: const Text('Dans ma liste', overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  Flexible(
+                    child: TextButton.icon(
+                      key: const ValueKey('scan_result_skip'),
+                      onPressed: () => Navigator.of(context).pop(const ScanSkipped()),
+                      icon: const Icon(Icons.qr_code_scanner, size: 18),
+                      label: const Text('Scanner le suivant sans enregistrer', overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

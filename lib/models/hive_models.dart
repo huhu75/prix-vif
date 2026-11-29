@@ -216,6 +216,59 @@ class StoredMistralExtraction {
   );
 }
 
+// Table `shopping_list` (v2.5.0) : la liste de courses — un produit et la
+// quantité souhaitée. Clé = clé produit (`bc_<EAN>` ou `name_<nom>_<marque>`)
+class ShoppingListItem {
+  final String productKey;
+  final String productId; // pour ouvrir la fiche produit (EAN, sinon nom)
+  final String name;
+  final String? brand;
+  final String? imageUrl;
+  final double quantity; // quantité souhaitée (1 par défaut)
+  final DateTime addedAt;
+
+  ShoppingListItem({
+    required this.productKey,
+    required this.productId,
+    required this.name,
+    this.brand,
+    this.imageUrl,
+    this.quantity = 1,
+    required this.addedAt,
+  });
+
+  ShoppingListItem copyWith({double? quantity, String? name, String? brand, String? imageUrl}) =>
+      ShoppingListItem(
+        productKey: productKey,
+        productId: productId,
+        name: name ?? this.name,
+        brand: brand ?? this.brand,
+        imageUrl: imageUrl ?? this.imageUrl,
+        quantity: quantity ?? this.quantity,
+        addedAt: addedAt,
+      );
+
+  Map<String, dynamic> toMap() => {
+    'productKey': productKey,
+    'productId': productId,
+    'name': name,
+    'brand': brand,
+    'imageUrl': imageUrl,
+    'quantity': quantity,
+    'addedAt': addedAt.toIso8601String(),
+  };
+
+  factory ShoppingListItem.fromMap(String productKey, Map<dynamic, dynamic> map) => ShoppingListItem(
+    productKey: map['productKey'] as String? ?? productKey,
+    productId: map['productId'] as String,
+    name: map['name'] as String,
+    brand: map['brand'] as String?,
+    imageUrl: map['imageUrl'] as String?,
+    quantity: (map['quantity'] as num?)?.toDouble() ?? 1,
+    addedAt: DateTime.parse(map['addedAt'] as String),
+  );
+}
+
 // Étape 5c — Table `pending_offline_scans` : scans en attente de matching OFF (hors-ligne)
 class PendingOfflineScan {
   final String id; // ID unique
