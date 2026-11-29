@@ -198,13 +198,15 @@ class _MainScreenState extends State<MainScreen> {
     if (mounted) await _reloadSessions();
   }
 
+  /// Fiche produit ; [initialTabIndex] 1 (depuis une hausse ou une baisse)
+  /// l'ouvre directement sur l'évolution du prix
   void _openProductDetail(String productId, String productName, {int initialTabIndex = 0}) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => ProductDetailScreen(
         repository: _repository,
         productId: productId,
         productName: productName,
-        initialTabIndex: initialTabIndex,
+        openOnEvolution: initialTabIndex == 1,
         onChanged: _reloadSessions,
       ),
     ));

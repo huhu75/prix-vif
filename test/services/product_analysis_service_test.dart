@@ -84,37 +84,45 @@ void main() {
     expect(data.categoryGroup!.cheapest!.storeName, 'Leclerc');
   });
 
-  testWidgets('la fiche produit affiche ses quatre onglets et le conseil d\'achat', (tester) async {
+  testWidgets('la fiche produit tient sur une page : magasins, évolution, catégorie, infos', (tester) async {
     await tester.runAsync(() async {
       // Vraies écritures Hive : hors de l'horloge simulée du test
       await repository.setProductCategory('bc_lait', const ProductCategory(id: 'en:milks', label: 'Laits'));
       await repository.setProductCategory('bc_bio', const ProductCategory(id: 'en:milks', label: 'Laits'));
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(MaterialApp(
         home: ProductDetailScreen(
           repository: repository,
           productId: 'lait',
           productName: 'Lait',
-          initialTabIndex: 2,
           analysisService: service,
         ),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
-    await tester.pumpAndSettle();
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('LAIT'), findsOneWidget);
-    for (final tab in ['Fiche', 'Évolution', 'Magasins', 'Catégorie']) {
-      expect(find.text(tab), findsOneWidget);
-    }
-    // Onglet Magasins ouvert d'emblée : où l'acheter, recommandé / trop cher
-    expect(find.text('Où l\'acheter : Leclerc'), findsOneWidget);
-    expect(find.text('Recommandé'), findsOneWidget);
-    expect(find.text('Trop cher : 0.20 € de moins chez Leclerc'), findsOneWidget);
+    // Plus d'onglets ni de menu ⋮ : une seule page
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byKey(const ValueKey('product_actions')), findsNothing);
 
-    // Onglet Catégorie : les autres laits, toutes marques
-    await tester.tap(find.text('Catégorie'));
-    await tester.pumpAndSettle();
-    expect(find.text('Laits'), findsOneWidget);
+    // Où l'acheter : Leclerc le moins cher, Carrefour à éviter (+0.20 €)
+    expect(find.text('Où l\'acheter ? 2 magasins comparés'), findsOneWidget);
+    expect(find.textContaining('Le moins cher · vas-y'), findsOneWidget);
+    expect(find.textContaining('À éviter · +0.20 €'), findsOneWidget);
+
+    // Évolution du prix et catégorie sur la même page
+    expect(find.text('Évolution du prix'), findsOneWidget);
+    expect(find.text('Moins cher dans la catégorie'), findsOneWidget);
+    expect(find.text('Laits'), findsWidgets);
     expect(find.textContaining('Lait Bio'), findsOneWidget);
+
+    // En bas : Ajouter un prix et Modifier
+    expect(find.byKey(const ValueKey('add_store_price')), findsOneWidget);
+    expect(find.byKey(const ValueKey('product_edit')), findsOneWidget);
   });
 }

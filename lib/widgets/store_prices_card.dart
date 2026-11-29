@@ -93,7 +93,11 @@ class StorePricesCard extends StatelessWidget {
   /// Prix en cours de saisie dans [currentStore]
   final double? typedPrice;
 
-  const StorePricesCard({super.key, required this.prices, this.currentStore, this.typedPrice});
+  /// Toucher un magasin (fiche produit : le changer, corriger son prix…) ;
+  /// sans lui, les lignes ne réagissent pas
+  final void Function(String store)? onStoreTap;
+
+  const StorePricesCard({super.key, required this.prices, this.currentStore, this.typedPrice, this.onStoreTap});
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +133,8 @@ class StorePricesCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          for (final row in rows) _StorePriceRowTile(row: row),
+          for (final row in rows)
+            _StorePriceRowTile(row: row, onTap: onStoreTap == null ? null : () => onStoreTap!(row.storeName)),
           const SizedBox(height: 6),
           _verdict(theme, rows),
         ],
@@ -174,8 +179,9 @@ class StorePricesCard extends StatelessWidget {
 
 class _StorePriceRowTile extends StatelessWidget {
   final StorePriceRow row;
+  final VoidCallback? onTap;
 
-  const _StorePriceRowTile({required this.row});
+  const _StorePriceRowTile({required this.row, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +198,7 @@ class _StorePriceRowTile extends StatelessWidget {
       if (row.isTyped) 'prix saisi' else if (date != null) 'relevé le ${date.day}/${date.month}',
     ].join(' · ');
 
-    return Container(
+    final tile = Container(
       key: ValueKey('store_price_row_${row.storeName}'),
       margin: const EdgeInsets.symmetric(vertical: 3),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -262,7 +268,22 @@ class _StorePriceRowTile extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.edit_outlined, color: AppTheme.accent, size: 18),
+          ],
         ],
+      ),
+    );
+    final tap = onTap;
+    if (tap == null) return tile;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: ValueKey('store_card_${row.storeName}'),
+        onTap: tap,
+        borderRadius: BorderRadius.circular(10),
+        child: tile,
       ),
     );
   }

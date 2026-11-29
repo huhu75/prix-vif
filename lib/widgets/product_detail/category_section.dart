@@ -1,4 +1,4 @@
-// Onglet « Catégorie » de la fiche produit : toutes les marques de la catégorie, au kg / L
+// Section « Catégorie » de la fiche produit : toutes les marques de la catégorie, au kg / L
 import 'package:flutter/material.dart';
 
 import '../../analytics/analytics.dart';
@@ -10,7 +10,7 @@ String _euros(double value) => '${value.toStringAsFixed(2)} €';
 
 /// Produits de la même catégorie (toutes marques, tous magasins), du moins
 /// cher au plus cher au kg / L ; le produit ouvert est mis en évidence.
-class CategoryTab extends StatelessWidget {
+class CategorySection extends StatelessWidget {
   final ProductCategory? category;
   final CategoryGroup? group;
 
@@ -23,7 +23,7 @@ class CategoryTab extends StatelessWidget {
   /// Ouvre la fiche d'un autre produit de la catégorie
   final void Function(String productId, String productName) onOpenProduct;
 
-  const CategoryTab({
+  const CategorySection({
     super.key,
     required this.category,
     required this.group,
@@ -38,9 +38,9 @@ class CategoryTab extends StatelessWidget {
     final group = this.group;
     final others = group?.offers.where((o) => o.productKey != productKey).length ?? 0;
 
-    return ListView(
-      key: const ValueKey('product_category_tab'),
-      padding: const EdgeInsets.all(16),
+    return Column(
+      key: const ValueKey('product_category_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Catégorie et bouton pour la changer
         Container(
