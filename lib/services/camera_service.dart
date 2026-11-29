@@ -100,11 +100,43 @@ class CameraService {
     }
   }
 
+  /// Message clair (en français, sans détail technique) pour une erreur de caméra
+  static String friendlyError(Object error) {
+    if (error is MobileScannerException) {
+      switch (error.errorCode) {
+        case MobileScannerErrorCode.permissionDenied:
+          return 'Accès à la caméra refusé : autorise-le dans les réglages du téléphone.';
+        case MobileScannerErrorCode.unsupported:
+          return 'Ce téléphone ne permet pas de scanner ici.';
+        default:
+          break;
+      }
+    }
+    // Erreur gardée en texte (initialisation) : on cherche le refus d'accès
+    final text = error.toString().toLowerCase();
+    if (text.contains('permission') || text.contains('denied') || text.contains('notallowed')) {
+      return 'Accès à la caméra refusé : autorise-le dans les réglages du téléphone.';
+    }
+    return 'Caméra indisponible pour le moment.';
+  }
+
+  /// Aperçu de la caméra. Avec [onError], une erreur de caméra est remontée
+  /// (message clair, voir [friendlyError]) et l'aperçu reste simplement noir :
+  /// c'est l'écran qui affiche le message.
   Widget buildCameraPreview({
     required Function(List<Barcode>) onDetect,
     required BuildContext context,
+    void Function(String message)? onError,
   }) {
     // Si le contrôleur n'est pas initialisé, afficher un message d'erreur
+    if (onError != null && _hasError) {
+      final message = _errorMessage == null ? 'Caméra indisponible pour le moment.' : friendlyError(_errorMessage!);
+      WidgetsBinding.instance.addPostFrameCallback((_) => onError(message));
+      return const ColoredBox(color: Colors.black);
+    }
+    if (onError != null && (_controller == null || !_isInitialized)) {
+      return const ColoredBox(color: Colors.black);
+    }
     if (_controller == null || !_isInitialized || _hasError) {
       return Container(
         color: Colors.black,
@@ -173,6 +205,10 @@ class CameraService {
         );
       },
       errorBuilder: (context, error, child) {
+        if (onError != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => onError(friendlyError(error)));
+          return const ColoredBox(color: Colors.black);
+        }
         return Container(
           color: Colors.black,
           child: Center(

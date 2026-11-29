@@ -6,6 +6,7 @@ import '../../services/open_food_facts_service.dart';
 import '../../utils/unit_price.dart';
 import '../magic_button.dart';
 import '../price_card.dart';
+import 'store_picker_sheet.dart';
 
 // Modèle pour confirmation du ticket
 class ExtractedTicketItem {
@@ -29,13 +30,19 @@ class ExtractedTicketItem {
 // Bottom Sheet de confirmation pour les articles du ticket
 class TicketConfirmationSheet extends StatefulWidget {
   final List<ExtractedTicketItem> items;
-  final String storeName;
+
+  /// Magasin pré-rempli (le dernier utilisé), `null` s'il faut le choisir
+  final String? initialStore;
+
+  /// Magasins proposés dans le choix du magasin
+  final List<String> knownStores;
   final OpenFoodFactsService offService;
 
   const TicketConfirmationSheet({
     super.key,
     required this.items,
-    required this.storeName,
+    this.initialStore,
+    this.knownStores = const [],
     required this.offService,
   });
 
@@ -45,6 +52,12 @@ class TicketConfirmationSheet extends StatefulWidget {
 
 class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
   late List<ExtractedTicketItem> _items;
+  late String? _store = widget.initialStore;
+
+  Future<void> _pickStore() async {
+    final chosen = await showStorePickerSheet(context, stores: widget.knownStores, current: _store);
+    if (chosen != null && mounted) setState(() => _store = chosen);
+  }
 
   @override
   void initState() {
@@ -269,11 +282,43 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Vérifiez la correspondance des produits pour ${widget.storeName}',
+            'Vérifie les produits reconnus et le magasin du ticket',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppTheme.textSecondary,
             ),
             textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 10),
+          // Magasin du ticket (pré-rempli avec le dernier utilisé)
+          Center(
+            child: InkWell(
+              key: const ValueKey('ticket_store'),
+              onTap: _pickStore,
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [
+                    AppTheme.primary.withValues(alpha: _store == null ? 0.45 : 0.3),
+                    AppTheme.primary.withValues(alpha: 0.1),
+                  ]),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppTheme.primary.withValues(alpha: _store == null ? 0.9 : 0.5)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.storefront, color: AppTheme.primary, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      _store == null ? 'Choisir le magasin du ticket' : 'Ticket de $_store',
+                      style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
+                    ),
+                    const Icon(Icons.expand_more, color: AppTheme.primary, size: 18),
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           
@@ -485,7 +530,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
           // Bouton d'importation
           MagicButton(
             text: 'IMPORTER $_selectedCount ARTICLES (${_totalAmount.toStringAsFixed(2)} €)',
-            onPressed: _selectedCount == 0
+            onPressed: _selectedCount == 0 || _store == null
                 ? null 
                 : () {
                     final List<ScannedItem> importedItems = [];
@@ -509,7 +554,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
                             scanDate: DateTime.now(),
                             barcode: item.matchedProduct?.barcode,
                             imageUrl: item.matchedProduct?.imageUrl ?? 'https://via.placeholder.com/150x150/CCCCCC/000000?text=📦',
-                            storeName: widget.storeName,
+                            storeName: _store,
                             nutriscore: item.matchedProduct?.nutriscore,
                             categories: item.matchedProduct?.categories,
                           ),
