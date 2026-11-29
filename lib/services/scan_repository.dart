@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hive_flutter/hive_flutter.dart';
+import '../analytics/product_observation.dart';
 import '../models.dart';
 import '../models/hive_models.dart';
 import '../models/product_category.dart';
@@ -21,6 +22,7 @@ class ScanRepository {
   static const String _pendingOfflineScansBoxName = 'pending_offline_scans';
   static const String _settingsBoxName = 'settings';
   static const String _categoriesBoxName = 'product_categories';
+  static const String _shoppingListBoxName = 'shopping_list';
 
   late Box<Map> _scansBox;
   late Box<Map> _articlesBox;
@@ -31,6 +33,9 @@ class ScanRepository {
 
   /// Catégorie de chaque produit, clé = clé produit (`bc_<EAN>` ou `name_<nom>_<marque>`)
   late Box<Map> _categoriesBox;
+
+  /// Liste de courses (v2.5.0), clé = clé produit
+  late Box<Map> _shoppingListBox;
 
   bool _isInitialized = false;
   final Completer<void> _ready = Completer<void>();
@@ -49,6 +54,7 @@ class ScanRepository {
     _pendingOfflineScansBox = await Hive.openBox<Map>(_pendingOfflineScansBoxName);
     _settingsBox = await Hive.openBox<Map>(_settingsBoxName);
     _categoriesBox = await Hive.openBox<Map>(_categoriesBoxName);
+    _shoppingListBox = await Hive.openBox<Map>(_shoppingListBoxName);
 
     _isInitialized = true;
 
@@ -962,5 +968,83 @@ class ScanRepository {
       );
     }
     return articles.length;
+  }
+
+  // ==========================================
+  // Liste de courses (v2.5.0)
+  // ==========================================
+
+  /// La liste de courses, dans l'ordre d'ajout (la plus récente en dernier)
+  List<ShoppingListItem> getShoppingList() {
+    if (!_isInitialized) return [];
+    return [
+      for (final key in _shoppingListBox.keys)
+        if (key is String && _shoppingListBox.get(key) != null)
+          ShoppingListItem.fromMap(key, _shoppingListBox.get(key)!),
+    ]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+  }
+
+  /// Quantité de [productKey] dans la liste, `null` s'il n'y est pas
+  double? shoppingListQuantity(String productKey) {
+    if (!_isInitialized) return null;
+    final raw = _shoppingListBox.get(productKey);
+    if (raw == null) return null;
+    return ShoppingListItem.fromMap(productKey, raw).quantity;
+  }
+
+  /// Ajoute un produit à la liste (ou met à jour sa quantité s'il y est déjà)
+  Future<ShoppingListItem> addToShoppingList({
+    required String productId,
+    required String name,
+    String? brand,
+    String? imageUrl,
+    String? barcode,
+    double quantity = 1,
+  }) async {
+    final key = productKeyFor(barcode: barcode, name: name, brand: brand);
+    final existing = _shoppingListBox.get(key);
+    final previous = existing == null ? null : ShoppingListItem.fromMap(key, existing);
+    final item = previous == null
+        ? ShoppingListItem(
+            productKey: key,
+            productId: productId,
+            name: name,
+            brand: brand,
+            imageUrl: imageUrl,
+            quantity: quantity,
+            addedAt: DateTime.now(),
+          )
+        : previous.copyWith(
+            quantity: quantity,
+            name: name,
+            brand: brand,
+            imageUrl: imageUrl ?? previous.imageUrl,
+          );
+    await _shoppingListBox.put(key, item.toMap());
+    return item;
+  }
+
+  /// Change la quantité d'un produit de la liste (<= 0 le retire)
+  Future<void> setShoppingListQuantity(String productKey, double quantity) async {
+    final existing = _shoppingListBox.get(productKey);
+    if (existing == null) return;
+    if (quantity <= 0) {
+      await _shoppingListBox.delete(productKey);
+    } else {
+      await _shoppingListBox.put(
+        productKey,
+        ShoppingListItem.fromMap(productKey, existing).copyWith(quantity: quantity).toMap(),
+      );
+    }
+  }
+
+  /// Retire un produit de la liste
+  Future<void> removeFromShoppingList(String productKey) async {
+    await _shoppingListBox.delete(productKey);
+  }
+
+  /// Vide la liste de courses
+  Future<void> clearShoppingList() async {
+    await _shoppingListBox.clear();
   }
 }

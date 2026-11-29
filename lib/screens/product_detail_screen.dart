@@ -19,6 +19,7 @@ import '../widgets/product_detail/category_section.dart';
 import '../widgets/product_detail/price_evolution_section.dart';
 import '../widgets/product_detail/product_info_section.dart';
 import '../widgets/product_detail/store_edit_sheet.dart';
+import '../widgets/shopping_list_quantity_sheet.dart';
 import '../widgets/store_prices_card.dart';
 
 /// Fiche produit sur une seule page, dans l'ordre des objectifs de l'app :
@@ -502,6 +503,39 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   final GlobalKey _evolutionKey = GlobalKey();
   bool _openedOnEvolution = false;
 
+  /// Clé produit de la liste de courses (v2.5.0)
+  String get _listKey =>
+      _data?.productKey ??
+      productKeyFor(barcode: widget.productId, name: widget.productName, brand: _offProduct?.brand);
+
+  /// « + Ma liste » : choisit la quantité puis ajoute le produit à la liste
+  Future<void> _toggleList() async {
+    final current = widget.repository.shoppingListQuantity(_listKey);
+    final quantity = await showShoppingListQuantitySheet(
+      context,
+      productName: _analysisResult?.productName ?? widget.productName,
+      initialQuantity: current ?? 1,
+      alreadyInList: current != null,
+    );
+    if (quantity == null || !mounted) return;
+    await widget.repository.addToShoppingList(
+      productId: widget.productId,
+      name: _analysisResult?.productName ?? widget.productName,
+      brand: _offProduct?.brand,
+      imageUrl: _offProduct?.imageUrl,
+      barcode: _offProduct?.barcode,
+      quantity: quantity,
+    );
+    await widget.onChanged?.call();
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('« ${_analysisResult?.productName ?? widget.productName} » dans ta liste (×${formatAmount(quantity)})'),
+        duration: const Duration(seconds: 2),
+      ));
+    }
+  }
+
   /// Prix du produit dans chaque magasin (dernier relevé), du moins cher au plus cher
   ProductStorePrices? get _storePrices {
     final analysis = _analysisResult;
@@ -617,7 +651,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             name: analysis.productName,
             category: data?.category,
             storeCount: prices?.storeCount ?? 0,
+            listQuantity: widget.repository.shoppingListQuantity(_listKey),
             onChooseCategory: _chooseCategory,
+            onToggleList: _toggleList,
           ),
           const SizedBox(height: 16),
 
@@ -841,14 +877,18 @@ class _ProductHeader extends StatelessWidget {
   final String name;
   final ProductCategory? category;
   final int storeCount;
+  final double? listQuantity;
   final VoidCallback onChooseCategory;
+  final VoidCallback onToggleList;
 
   const _ProductHeader({
     required this.product,
     required this.name,
     required this.category,
     required this.storeCount,
+    required this.listQuantity,
     required this.onChooseCategory,
+    required this.onToggleList,
   });
 
   @override
@@ -915,6 +955,13 @@ class _ProductHeader extends StatelessWidget {
                         text: '$storeCount magasin${storeCount > 1 ? 's' : ''}',
                         color: AppTheme.success,
                       ),
+                    _HeaderChip(
+                      key: const ValueKey('header_toggle_list'),
+                      icon: Icons.playlist_add,
+                      text: listQuantity == null ? 'Ma liste' : 'Liste ×${formatAmount(listQuantity!)}',
+                      color: listQuantity == null ? AppTheme.primary : AppTheme.success,
+                      onTap: onToggleList,
+                    ),
                   ],
                 ),
               ],

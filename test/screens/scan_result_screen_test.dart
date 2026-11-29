@@ -132,4 +132,31 @@ void main() {
     await _settle(tester);
     expect(result(), isA<ScanSkipped>());
   });
+
+  testWidgets('« Dans ma liste » : choisit la quantité puis appelle onAddToList', (tester) async {
+    double? addedQty;
+    await open(
+      tester,
+      ScanResultScreen(
+        barcode: '123',
+        product: _milk,
+        knownPrices: _milkPrices,
+        initialStore: 'Lidl',
+        onAddToList: (q) async => addedQty = q,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('scan_result_add_to_list')));
+    await _settle(tester);
+    expect(find.text('Quelle quantité ?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('list_qty_plus')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('list_qty_confirm')));
+    await _settle(tester);
+    expect(addedQty, 2);
+  });
+
+  testWidgets('sans onAddToList : pas de bouton « Dans ma liste »', (tester) async {
+    await open(tester, ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices, initialStore: 'Lidl'));
+    expect(find.byKey(const ValueKey('scan_result_add_to_list')), findsNothing);
+  });
 }

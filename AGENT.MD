@@ -432,7 +432,7 @@ Refonte de la navigation guidée par la Règle 0 de `CLAUDE.md` : situation prio
 | 2 | v2.2.0 | Parcours en rayon : scanner plein écran et écran Résultat du scan | ✅ fait |
 | 3 | v2.3.0 | Onglet Produits unique | ✅ fait |
 | 4 | v2.4.0 | Fiche produit sur une page | ✅ fait |
-| 5 | v2.5.0 | Ma liste : vraie liste de courses | ⏳ à faire |
+| 5 | v2.5.0 | Ma liste : vraie liste de courses | ✅ fait |
 
 ### Étape 1 — Barre du bas, Accueil, Profil ✅ (v2.0.0, v2.1.0, v2.1.1)
 
@@ -464,12 +464,12 @@ Refonte de la navigation guidée par la Règle 0 de `CLAUDE.md` : situation prio
 - En bas : « Ajouter un prix » et « Modifier » (corriger un prix, pas le bon produit, catégorie, supprimer).
 - Supprimés : les 4 onglets et le menu ⋮.
 
-### Étape 5 — Ma liste, vraie liste de courses (v2.5.0)
+### Étape 5 — Ma liste, vraie liste de courses ✅ (v2.5.0)
 
-- « + Ma liste » sur la fiche produit et sur le Résultat du scan, avec une quantité (stockage Hive).
-- Synthèse : meilleur magasin unique, panier panaché (chaque produit là où il est le moins cher) avec l'économie, une barre par magasin avec l'écart, produits sans prix connu dans un magasin.
-- Mêmes règles que le panier (v2.1.1) : aucun prix estimé.
-- Liste vide : le panier habituel, comme aujourd'hui.
+- « + Ma liste » sur la fiche produit (puce dans l'en-tête, état « Liste ×N » quand déjà présent) et sur le Résultat du scan (« Dans ma liste »), avec une quantité choisie dans une feuille (`showShoppingListQuantitySheet`, stepper − / + ou saisie). Stockage Hive : box `shopping_list`, clé = clé produit, modèle `ShoppingListItem` (`hive_models.dart`) ; CRUD dans `ScanRepository` (`getShoppingList`, `shoppingListQuantity`, `addToShoppingList`, `setShoppingListQuantity` (≤ 0 = retirer), `removeFromShoppingList`, `clearShoppingList`).
+- Synthèse (`lib/analytics/shopping_list_analysis.dart`, `ShoppingListAnalysis.calculate(sessions, list)`) : `ShoppingListEntry` (item + derniers prix par magasin, quantité × prix), `StoreListCost` par magasin (couverts, manquants, total), meilleur magasin unique = plus de couverture puis total le plus bas, `optimalPlan` (chaque produit comparé là où il est le moins cher), `savingVsSingleStore` (économie du panaché vs magasin unique sur les comparés couverts), `unknownPrice`, `isConclusive` = au moins `ShoppingBasketAnalysis.minCommonProducts` (3) produits comparés. Mêmes règles que le panier (v2.1.1) : aucun prix estimé.
+- UI : `MyListScreen` bascule — liste vide → le panier habituel (`StoresTab`, comme avant) ; sinon `ShoppingListView` (`lib/widgets/my_list/`) : `ListSynthesisCard` (barres par magasin avec l'écart, total du meilleur magasin unique, panaché + économie, produits sans prix connu chez le meilleur magasin et sans aucun prix) puis la liste (photo, nom, « moins cher : X € chez Y », quantité − / +, suppression, « Vider » avec confirmation ; tap → fiche produit). Corrigé : overflows à 360–390 px (ligne magasin de la synthèse, titre « Ma liste (N) »).
+- Câblage : `MainScreen` passe `repository` + `onListChanged: _reloadSessions` à `MyListScreen` ; `ScanScreen` branche `onAddToList` du `ScanResultScreen` vers `repository.addToShoppingList` + snackbar + `onScanSaved` (recharge).
 
 ### Décisions prises
 

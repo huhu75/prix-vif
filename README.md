@@ -8,6 +8,15 @@
 
 ## 📋 Historique des versions
 
+### v2.5.0 — 2026-11-29 — Ma liste : vraie liste de courses
+
+- **Ajouté** : **« + Ma liste »** sur la fiche produit (puce dans l'en-tête) et sur le Résultat du scan, avec une **quantité** choisie dans une feuille (stepper − / + ou saisie). Stockage Hive (`shopping_list`, clé = clé produit)
+- **Modifié** : l'onglet **Ma liste** affiche la vraie liste quand elle n'est pas vide : la **synthèse** (meilleur magasin unique avec son total, une barre par magasin avec l'écart, le **panier panaché** — chaque produit là où il est le moins cher — avec l'économie, les produits sans prix connu dans un magasin), puis la **liste** (photo, nom, moins cher connu, quantité modifiable − / +, suppression, « Vider »). Un tap sur un produit ouvre sa fiche
+- **Règles identiques au panier** : seuls les prix réellement relevés comptent (aucun prix estimé), conclusion à partir de 3 produits comparés
+- **Liste vide** : le panier habituel comme avant (« Où faire mes courses ? » + « Ce que chaque magasin a de moins cher »)
+- **Corrigé** : overflows horizontaux à 360–390 px (ligne magasin de la synthèse, titre « Ma liste (N) »)
+- **Ajouté** : tests — dépôt (`shopping_list_test.dart`), calcul (`shopping_list_analysis_test.dart`), onglet (`my_list_screen_test.dart`), bouton du scan (`scan_result_screen_test.dart`)
+
 ### v2.4.0 — 2026-11-29 — Fiche produit sur une seule page
 
 - **Modifié** : la fiche produit tient sur **une seule page** qui défile, dans l'ordre des objectifs de l'app (avant : 4 onglets Fiche / Évolution / Magasins / Catégorie). En haut, le produit : photo, nom, marque, Nutri-Score, catégorie (touchable pour la choisir), contenance, nombre de magasins
@@ -401,8 +410,8 @@
 - **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1.49 €/L`)
 
 ### 🛒 Ma liste
-- **Où faire mes courses ?** : les magasins classés du moins cher au plus cher, comparés uniquement sur des prix réellement relevés (aucun prix estimé) : surcoût de chaque magasin sur les produits relevés aussi dans le moins cher, conclusion dès 3 produits en commun, et ce qu'on économiserait encore en achetant chaque produit là où il est le moins cher
-- **Ce que chaque magasin a de moins cher** : les produits qui sont le moins chers dans chaque magasin
+- **Liste de courses** (v2.5.0) : « + Ma liste » sur la fiche produit et au scan, avec quantité. La synthèse : meilleur magasin unique (total), une barre par magasin avec l'écart, le **panier panaché** (chaque produit là où il est le moins cher) avec l'économie, les produits sans prix connu. Chaque produit : photo, moins cher connu, quantité − / +, suppression ; un tap ouvre la fiche
+- **Liste vide** : le panier habituel — **Où faire mes courses ?** (magasins classés du moins cher au plus cher, comparés uniquement sur des prix réellement relevés, aucun prix estimé ; conclusion dès 3 produits en commun) et **Ce que chaque magasin a de moins cher**
 
 ### 👤 Profil
 - **Tes relevés** : nombre de prix relevés, de produits et de magasins
@@ -565,7 +574,7 @@ prix_vif/
 │   │   ├── scan_screen.dart          # Scanner plein écran : caméra, code-barres, ticket, hors-ligne, prix enregistrés
 │   │   ├── scan_result_screen.dart   # Résultat du scan : produit, comparatif, prix et magasin pré-rempli
 │   │   ├── products_screen.dart      # Onglet Produits : liste unique, puces, recherche en bas
-│   │   ├── my_list_screen.dart       # Onglet Ma liste : où faire mes courses
+│   │   ├── my_list_screen.dart       # Onglet Ma liste : liste de courses + synthèse, ou panier habituel si vide
 │   │   ├── profile_screen.dart       # Onglet Profil : relevés, historique, magasins, export, réglages
 │   │   ├── stores_screen.dart        # Mes magasins : ajouter, renommer, retirer
 │   │   ├── history_screen.dart       # Historique des scans (depuis le Profil)
@@ -734,7 +743,7 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 29 Novembre 2026 (v2.4.0 — voir Historique des versions)*
+*Dernière mise à jour : 29 Novembre 2026 (v2.5.0 — voir Historique des versions)*
 *Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
 *Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
 *Statut : ✅ Fiche produit sur une seule page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas), onglet Produits en une seule liste (puces Tous / En hausse / En baisse / Catégories, recherche en bas), scanner plein écran en un tap avec Résultat du scan (comparatif, magasin pré-rempli, enregistrement et annulation), nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*

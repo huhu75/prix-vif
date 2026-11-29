@@ -149,15 +149,21 @@ void main() {
     });
   });
 
-  testWidgets('Ma liste : où faire ses courses et ce que chaque magasin a de moins cher', (tester) async {
+  testWidgets('Ma liste : liste vide = le panier habituel (où faire ses courses)', (tester) async {
     openedProduct = null;
-    await tester.pumpWidget(MaterialApp(home: MyListScreen(sessions: _sessions(), onProductTap: onProductTap)));
+    Hive.init(Directory.systemTemp.createTempSync('prix_vif_tabs_list').path);
+    final repository = ScanRepository();
+    await tester.runAsync(() async => repository.init());
+    await tester.pumpWidget(MaterialApp(
+      home: MyListScreen(sessions: _sessions(), onProductTap: onProductTap, repository: repository),
+    ));
     await tester.pumpAndSettle();
 
     expect(find.text('Où faire mes courses ?'), findsOneWidget);
     expect(find.text('Ce que chaque magasin a de moins cher'), findsOneWidget);
     await tester.tap(find.text('Lait').first);
     expect((openedProduct, openedTab), ('lait', 2));
+    await tester.runAsync(() => Hive.deleteFromDisk());
   });
 
   group('Profil', () {

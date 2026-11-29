@@ -5,6 +5,7 @@ export 'dashboard_stats.dart';
 export 'price_changes.dart';
 export 'product_observation.dart';
 export 'shopping_basket.dart';
+export 'shopping_list_analysis.dart';
 export 'store_comparison.dart';
 export 'category_comparison.dart';
 export 'price_advice.dart';

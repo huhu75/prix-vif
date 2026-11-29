@@ -249,6 +249,26 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         initialStore: _lastStore,
         knownStores: _knownStores,
         advise: advise,
+        onAddToList: (quantity) async {
+          final repository = widget.repository;
+          if (repository == null) return;
+          final name = product?.name ?? knownPrices?.name ?? 'Produit inconnu';
+          await repository.addToShoppingList(
+            productId: value,
+            name: name,
+            brand: product?.brand,
+            imageUrl: product?.imageUrl,
+            barcode: value,
+            quantity: quantity,
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('« $name » dans ta liste (×${quantity.toInt() == quantity ? quantity.toInt() : quantity})'),
+            duration: const Duration(seconds: 2),
+          ));
+          // Recharge MainScreen : la liste est relue à la reconstruction
+          await widget.onScanSaved?.call();
+        },
       ),
     ));
     if (action is ScanSaved) await _saveBarcodeScan(value, product, action.price, action.store);
