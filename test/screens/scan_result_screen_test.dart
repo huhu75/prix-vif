@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:prix_vif/analytics/analytics.dart';
+import 'package:prix_vif/screens/scan_result_screen.dart';
+import 'package:prix_vif/services/open_food_facts_service.dart';
+import 'package:prix_vif/theme.dart';
+
+/// Le bouton Enregistrer (MagicButton) s'anime en boucle : pas de pumpAndSettle
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+final _milk = OFFProduct(
+  barcode: '123',
+  name: 'Lait demi-écrémé',
+  brand: 'Lactel',
+  nutriscore: 'b',
+  categories: const ['Milks'],
+  quantity: 1,
+  unit: 'L',
+  allergens: const [],
+  nutrientLevels: const {},
+  nutriments: const {},
+);
+
+final _milkPrices = ProductStorePrices(
+  productKey: 'bc_123',
+  productId: '123',
+  name: 'Lait demi-écrémé',
+  storePrices: [
+    StorePrice('Lidl', 0.95, DateTime(2026, 11, 20)),
+    StorePrice('Carrefour', 1.09, DateTime(2026, 11, 21)),
+    StorePrice('Monoprix', 1.35, DateTime(2026, 11, 22)),
+  ],
+);
+
+void main() {
+  /// Ouvre le Résultat du scan et renvoie une fonction lisant ce qu'il a retourné
+  Future<ScanResultAction? Function()> open(WidgetTester tester, ScanResultScreen screen) async {
+    ScanResultAction? result;
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () async => result = await Navigator.of(context).push<ScanResultAction>(
+              MaterialPageRoute(builder: (_) => screen),
+            ),
+            child: const Text('scan'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('scan'));
+    await _settle(tester);
+    return () => result;
+  }
+
+  testWidgets('produit connu : comparatif dès le scan, magasin pré-rempli, prix puis Enregistrer', (tester) async {
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices, initialStore: 'Monoprix'),
+    );
+
+    expect(find.text('PRODUIT RECONNU'), findsWidgets);
+    expect(find.text('Déjà vu dans 3 magasins'), findsOneWidget);
+    expect(find.text('1 L'), findsOneWidget);
+    // Comparatif tout de suite, sans rien saisir : Monoprix est le plus cher
+    expect(find.text('Le plus cher ici : 0.40 € de moins chez Lidl.'), findsOneWidget);
+    expect(find.text('chez Monoprix'), findsOneWidget);
+
+    // Pas de prix : Enregistrer ne fait rien
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    expect(result(), isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '0,89');
+    await tester.pump();
+    expect(find.text('Tu es au bon endroit : c\'est ici le moins cher.'), findsOneWidget);
+    expect(find.text('0.89 €/L'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.store), (0.89, 'Monoprix'));
+  });
+
+  testWidgets('sans magasin connu : il faut le choisir, d\'un tap', (tester) async {
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '123', product: _milk, knownStores: const ['Carrefour', 'Lidl']),
+    );
+
+    expect(find.text('Choisir le magasin'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1.10');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    expect(result(), isNull, reason: 'pas de magasin');
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_store')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('store_pick_Lidl')));
+    await _settle(tester);
+    expect(find.text('chez Lidl'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.store), (1.10, 'Lidl'));
+  });
+
+  testWidgets('produit inconnu : le code-barres et le prix à saisir', (tester) async {
+    await open(tester, const ScanResultScreen(barcode: '999', initialStore: 'Lidl'));
+
+    expect(find.text('PRODUIT INCONNU'), findsWidgets);
+    expect(find.text('Produit inconnu'), findsOneWidget);
+    expect(find.textContaining('Code-barres 999'), findsOneWidget);
+    expect(find.text('Déjà vu dans 3 magasins'), findsNothing);
+  });
+
+  testWidgets('« Scanner le suivant sans enregistrer »', (tester) async {
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices, initialStore: 'Lidl'),
+    );
+    await tester.tap(find.byKey(const ValueKey('scan_result_skip')));
+    await _settle(tester);
+    expect(result(), isA<ScanSkipped>());
+  });
+}

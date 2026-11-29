@@ -8,6 +8,17 @@
 
 ## 📋 Historique des versions
 
+### v2.2.0 — 2026-11-29 — Parcours en rayon : scanner plein écran et Résultat du scan
+
+- **Modifié** : le bouton **Scanner** ouvre un scanner plein écran et la caméra s'allume tout de suite : un seul tap entre l'ouverture de l'app et le scan (avant : 3, avec le choix du magasin et le bouton SCANNER). Viseur néon (`ScanViewfinder` : fond assombri, coins lumineux, ligne de balayage), bascule **Code-barres / Ticket** en haut, flash, consigne et **Choisir une photo** (lecture d'un code-barres sur une photo de la galerie) en bas, sous le pouce
+- **Ajouté** : écran **Résultat du scan** (`ScanResultScreen`, à la place de la feuille de saisie du prix) : le produit (image, Nutri-Score, « Déjà vu dans N magasins », contenance, prix au kg / L dès que le prix est tapé), le comparatif vert / rouge dès le scan, le prix avec le magasin **déjà rempli** (le dernier utilisé, modifiable d'un tap), **Enregistrer le prix** en bas. Enregistrer ramène directement à la caméra pour le produit suivant ; **Scanner le suivant sans enregistrer** ne garde rien. Produit inconnu : le code-barres et le prix à saisir
+- **Modifié** : le magasin n'est plus demandé avant de scanner, seulement au moment d'enregistrer (vérifier un prix n'en a pas besoin). Nouvelle feuille **Dans quel magasin ?** (`showStorePickerSheet`) : un tap sur un magasin connu ou un nom tapé
+- **Ajouté** : bandeau **« N prix enregistrés · Annuler le dernier »** en bas du scanner (remplace l'ancien onglet Résultats)
+- **Corrigé** : une caméra indisponible affichait une erreur technique en anglais, en rouge, par-dessus le cadre de visée. Le scanner affiche maintenant un message clair en bas (« Accès à la caméra refusé : autorise-le dans les réglages du téléphone. ») avec **Réessayer**, sans viseur ni flash (`CameraService.friendlyError`, paramètre `onError` de `buildCameraPreview`)
+- **Modifié** : ticket de caisse : Appareil photo et Galerie sont disponibles tout de suite ; le magasin du ticket se choisit dans la confirmation des articles, pré-rempli avec le dernier utilisé (`TicketConfirmationSheet.initialStore`). Un ticket mis en attente hors-ligne prend le dernier magasin utilisé
+- **Supprimé** : le choix du magasin en haut du scanner et le raccourci « Dernier : … » (`StoreSelector`), la gestion des magasins depuis le scanner (`store_management_dialog.dart`, désormais dans Profil › Mes magasins), le panneau d'attente avant caméra (`ScanIdlePanel`), le bouton SCANNER / ARRÊTER, l'icône Paramètres API du scanner (clé Mistral dans le Profil), la feuille de saisie du prix (`showPriceInputSheet`), l'ancien cadre de visée (`ScannerOverlay`) et l'effet `AIScanEffect`
+- **Modifié** : tests du scanner réécrits : `scanner_flow_test.dart` (caméra dès l'ouverture, mode ticket, bascule) et nouveau `scan_barcode_flow_test.dart` (parcours complet d'un code-barres avec une vraie base : Résultat du scan, enregistrement avec le magasin pré-rempli, annulation) ; nouveaux tests `scan_result_screen_test.dart` ; `scan_widgets_test.dart` (choix du magasin, magasin du ticket)
+
 ### v2.1.1 — 2026-11-23 — Panier : seuls les prix réellement relevés comptent
 
 - **Corrigé** : « Où faire mes courses ? » et la carte « Ton panier est moins cher chez … » estimaient le prix d'un produit jamais relevé dans un magasin (prix moyen des autres magasins). Un magasin pouvait « gagner » sur 6 prix inventés sur 10. Aucun prix n'est plus estimé
@@ -352,15 +363,12 @@
 - **Ce qui a augmenté** depuis ton achat précédent ; toucher un produit ouvre sa fiche
 
 ### 🎯 Scanner
-- **En deux étapes** : 1. choisir le magasin (obligatoire à chaque ouverture du scanner, le dernier est proposé en raccourci), 2. appuyer sur **SCANNER** pour lancer la caméra. Elle ne démarre jamais avant
-- **Caméra réelle** : Accès à la caméra du téléphone/tablette
-- Scan de codes-barres en temps réel
-- Contrôles de la caméra : flash
-- Interface intuitive avec animation de ligne de détection
-- **Mode bi-mode** : Bascule entre scan de code-barres et capture de ticket
-- **Saisie de prix** : Après scan d'un code-barres, dialogue modal pour entrer le prix réel
-- **Comparatif au scan** : si le produit a déjà été relevé, la feuille de saisie montre tout de suite chaque magasin avec son prix, le moins cher en vert (y aller) et le plus cher en rouge (à éviter), et dit si le magasin où tu es est le bon
-- **Magasins mémorisés** : les magasins ajoutés et le dernier magasin choisi sont conservés entre deux lancements (le dernier est proposé, pas présélectionné)
+- **Un seul tap** : le bouton Scanner ouvre le scanner plein écran et la caméra s'allume tout de suite, sans rien choisir avant
+- Viseur néon avec ligne de balayage, flash, **Choisir une photo** (code-barres lu sur une photo de la galerie)
+- **Bascule Code-barres / Ticket** en haut de l'écran
+- **Résultat du scan** : le produit, le comparatif des magasins dès le scan (le moins cher en vert, le plus cher en rouge, ton magasin repéré « ici »), puis le prix avec le magasin déjà rempli (le dernier utilisé, modifiable d'un tap) et **Enregistrer le prix**, qui ramène à la caméra pour le produit suivant
+- **Bandeau « N prix enregistrés · Annuler le dernier »** en bas du scanner
+- **Magasins mémorisés** : le dernier magasin utilisé est pré-rempli à l'enregistrement ; un nouveau magasin rejoint la liste
 - **Capture photo** : Photographier un ticket de caisse via la galerie ou la caméra
 - **Compression d'image** : Réduction automatique des images à 1024px max, JPEG 80% avec affichage des gains de taille
 - **Sauvegarde automatique après chaque scan**
@@ -534,7 +542,8 @@ prix_vif/
 │   │
 │   ├── screens/
 │   │   ├── home_screen.dart          # Accueil : recherche, deux scans, panier, derniers scans, hausses
-│   │   ├── scan_screen.dart          # Scanner plein écran : état et flux (code-barres, ticket, hors-ligne)
+│   │   ├── scan_screen.dart          # Scanner plein écran : caméra, code-barres, ticket, hors-ligne, prix enregistrés
+│   │   ├── scan_result_screen.dart   # Résultat du scan : produit, comparatif, prix et magasin pré-rempli
 │   │   ├── products_screen.dart      # Onglet Produits : où acheter, évolution des prix
 │   │   ├── my_list_screen.dart       # Onglet Ma liste : où faire mes courses
 │   │   ├── profile_screen.dart       # Onglet Profil : relevés, historique, magasins, export, réglages
@@ -550,15 +559,13 @@ prix_vif/
 │       ├── app_nav_bar.dart          # Barre du bas : 4 onglets et bouton Scanner central
 │       ├── article_edit_dialog.dart  # Correction / suppression d'un article enregistré
 │       ├── off_match_sheet.dart       # Choix d'une autre fiche Open Food Facts pour un produit
-│       ├── scanner_overlay.dart      # Overlay scanner
 │       ├── magic_button.dart         # Boutons animés
 │       ├── nav_buttons.dart          # Bouton Retour et boutons ronds des barres d'app
 │       ├── magic_title.dart          # Titres néon
-│       ├── ai_scan_effect.dart       # Effet de scan IA
 │       ├── logo.dart                  # Logo de l'application
 │       ├── dashboard/                 # Contenus des onglets Produits et Ma liste (où acheter, évolution, magasins) et briques communes
 │       ├── product_detail/            # Onglets de la fiche produit (fiche, évolution, magasins, catégorie) et feuille d'un magasin
-│       └── scan/                      # Composants du scanner (magasin, mode, attente avant caméra, zone ticket, prix, confirmation, clé Mistral)
+│       └── scan/                      # Composants du scanner (viseur, bascule code-barres / ticket, choix du magasin, zone ticket, confirmation, clé Mistral)
 │
 ├── test/                           # Tests unitaires et widgets (modèles, dépôt Hive, écrans)
 ├── pubspec.yaml                    # Dépendances Flutter
@@ -605,23 +612,20 @@ prix_vif/
 ### 📱 Scanner un code-barres
 1. Lancez l'application sur votre appareil Android/iOS : elle s'ouvre sur l'**accueil**
 2. Touchez le bouton **Scanner** au centre de la barre du bas
-3. **Choisissez le magasin** dans la liste (ou touchez le raccourci « Dernier : … »)
-4. Appuyez sur **SCANNER** : la caméra se lance (autorisez l'accès la première fois)
-5. Pointez la caméra vers un code-barres
-6. Le code est scanné automatiquement
-7. **Intégration Open Food Facts** : L'application récupère automatiquement les informations du produit (nom, marque, Nutri-Score, catégories, image)
-8. Un dialogue s'ouvre : entrez le **prix réel** du produit. Si le produit est déjà connu, le comparatif des magasins s'affiche au-dessus (où aller, où éviter)
-9. **✅ Sauvegarde automatique** : L'article est immédiatement persisté en base et apparaît dans Produits, Ma liste et l'historique du Profil
+3. La caméra s'allume tout de suite (autorisez l'accès la première fois) : pointez-la vers un code-barres
+4. **Résultat du scan** : la fiche du produit (Open Food Facts) et, s'il a déjà été relevé, où il est le moins cher et où il est à éviter
+5. Pour garder le prix : tapez-le, vérifiez le magasin (le dernier utilisé est déjà rempli) et touchez **Enregistrer le prix**
+6. La caméra repart pour le produit suivant ; **Annuler le dernier** retire le dernier prix enregistré
 
 ### 📸 Capturer un ticket de caisse
 1. Touchez le bouton **Scanner** au centre de la barre du bas, puis sélectionnez le mode **TICKET**
-2. **Choisissez le magasin** : les boutons Appareil photo / Galerie restent grisés avant
-3. Prenez une photo du ticket avec la caméra ou choisissez depuis la galerie
+2. Prenez une photo du ticket avec la caméra ou choisissez-la dans la galerie
 4. **Compression automatique** : L'image est réduite à max 1024px, JPEG 80%
 5. Les gains de compression s'affichent (ex: 5 Mo → 500 Ko)
 6. **Extraction Mistral AI** : Les articles sont extraits via l'API de vision
 7. **Matching Open Food Facts** : Chaque article est associé à un produit OFF (avec confirmation utilisateur). La recherche se fait en 3 passes : nom complet, puis nom nettoyé avec les abréviations du ticket développées (LESS → lessive), puis avec un ou deux mots en moins
-8. **Persistance automatique** : La session complète est sauvegardée en base
+8. **Magasin du ticket** : il se choisit dans la confirmation des articles (le dernier utilisé est déjà rempli)
+9. **Persistance automatique** : La session complète est sauvegardée en base
 
 ### 🏷️ Comparer les prix
 - **Produits** (barre du bas) : où chaque produit est le moins cher et combien il coûte ailleurs ; la recherche retrouve un produit par son nom, sa marque, sa catégorie ou un magasin ; la vue **Évolution** montre ce qui a augmenté ou baissé
@@ -710,7 +714,7 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 23 Novembre 2026 (v2.1.1 — voir Historique des versions)*
+*Dernière mise à jour : 29 Novembre 2026 (v2.2.0 — voir Historique des versions)*
 *Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
 *Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
-*Statut : ✅ Nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*
+*Statut : ✅ Scanner plein écran en un tap avec Résultat du scan (comparatif, magasin pré-rempli, enregistrement et annulation), nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*

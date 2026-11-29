@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prix_vif/analytics/analytics.dart';
 import 'package:prix_vif/models.dart';
 import 'package:prix_vif/theme.dart';
-import 'package:prix_vif/widgets/scan/price_input_sheet.dart';
 import 'package:prix_vif/widgets/store_prices_card.dart';
 
 ScannedItem _milk(String id, double price, String store, DateTime date) => ScannedItem(
@@ -102,30 +101,5 @@ void main() {
       await pump(tester, StorePricesCard(prices: milk, currentStore: 'Lidl'));
       expect(find.text('Tu es au bon endroit : c\'est ici le moins cher.'), findsOneWidget);
     });
-  });
-
-  testWidgets('scan d\'un produit connu : le comparatif s\'affiche dès le scan et suit le prix tapé', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.theme,
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: ElevatedButton(
-            onPressed: () => showPriceInputSheet(context, '123', null, knownPrices: milk, currentStore: 'Monoprix'),
-            child: const Text('scan'),
-          ),
-        ),
-      ),
-    ));
-    await tester.tap(find.text('scan'));
-    // Le bouton VALIDER (MagicButton) s'anime en boucle : pas de pumpAndSettle
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(find.byKey(const ValueKey('store_prices_card')), findsOneWidget);
-    expect(find.text('Le plus cher ici : 0.40 € de moins chez Lidl.'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextFormField), '0,90');
-    await tester.pump();
-    expect(find.text('Tu es au bon endroit : c\'est ici le moins cher.'), findsOneWidget);
   });
 }
