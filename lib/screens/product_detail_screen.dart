@@ -1,29 +1,37 @@
 import 'package:flutter/material.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../analytics/analytics.dart';
 import '../models/product_analysis_models.dart';
+import '../models/product_category.dart';
 import '../services/category_service.dart';
 import '../services/scan_repository.dart';
 import '../services/open_food_facts_service.dart';
 import '../services/product_analysis_service.dart';
+import '../utils/unit_price.dart';
 import '../widgets/article_edit_dialog.dart';
 import '../widgets/category_picker_sheet.dart';
 import '../widgets/nav_buttons.dart';
 import '../widgets/off_match_sheet.dart';
-import '../widgets/product_detail/category_tab.dart';
-import '../widgets/product_detail/price_evolution_tab.dart';
-import '../widgets/product_detail/product_info_tab.dart';
-import '../widgets/product_detail/store_comparison_tab.dart';
+import '../widgets/magic_button.dart';
+import '../widgets/price_card.dart';
+import '../widgets/product_detail/category_section.dart';
+import '../widgets/product_detail/price_evolution_section.dart';
+import '../widgets/product_detail/product_info_section.dart';
 import '../widgets/product_detail/store_edit_sheet.dart';
+import '../widgets/store_prices_card.dart';
 
-/// Écran de détails d'un produit avec analyse complète
-/// Contient 4 onglets : Fiche, Évolution des prix, Magasins (avec conseil
-/// d'achat) et Catégorie (les autres marques, au kg / L)
+/// Fiche produit sur une seule page, dans l'ordre des objectifs de l'app :
+/// le produit, où l'acheter (prix par magasin), l'évolution du prix, le moins
+/// cher dans la catégorie, puis les infos Open Food Facts (repliables).
+/// En bas, sous le pouce : Ajouter un prix et Modifier.
 class ProductDetailScreen extends StatefulWidget {
   final ScanRepository repository;
   final String productId;
   final String productName;
-  final int initialTabIndex;
+
+  /// La page s'ouvre directement sur l'évolution du prix (depuis une hausse)
+  final bool openOnEvolution;
 
   /// Service de chargement (remplaçable dans les tests pour éviter le réseau)
   final ProductAnalysisService? analysisService;
@@ -39,7 +47,7 @@ class ProductDetailScreen extends StatefulWidget {
     required this.repository,
     required this.productId,
     required this.productName,
-    this.initialTabIndex = 0,
+    this.openOnEvolution = false,
     this.analysisService,
     this.offSearch,
     this.onChanged,
@@ -80,7 +88,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         repository: widget.repository,
         productId: productId,
         productName: productName,
-        initialTabIndex: 2,
         analysisService: widget.analysisService,
         offSearch: widget.offSearch,
         onChanged: widget.onChanged,
@@ -491,162 +498,210 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
+  /// Section « Évolution du prix » (pour y ouvrir la page directement)
+  final GlobalKey _evolutionKey = GlobalKey();
+  bool _openedOnEvolution = false;
+
+  /// Prix du produit dans chaque magasin (dernier relevé), du moins cher au plus cher
+  ProductStorePrices? get _storePrices {
+    final analysis = _analysisResult;
+    if (analysis == null || analysis.storeComparison.storePrices.isEmpty) return null;
+    return ProductStorePrices(
+      productId: widget.productId,
+      name: analysis.productName,
+      storePrices: [
+        for (final info in analysis.storeComparison.storesSortedByPrice)
+          StorePrice(info.storeName, info.lastPrice, info.lastScanDate),
+      ],
+    );
+  }
+
+  /// « Modifier » : les corrections du produit, dans une feuille sous le pouce
+  Future<void> _showEditSheet() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      // Hauteur du contenu (un petit écran fait défiler la liste)
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceDark,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) {
+        Widget item(String key, IconData icon, String title, String subtitle, {Color color = AppTheme.primary}) =>
+            ListTile(
+              key: ValueKey(key),
+              leading: Icon(icon, color: color),
+              title: Text(title, style: TextStyle(color: color == AppTheme.error ? color : AppTheme.textPrimary)),
+              subtitle: Text(subtitle, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+              onTap: () => Navigator.of(sheetContext).pop(key),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            key: const ValueKey('product_edit_sheet'),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                item('edit_action_scans', Icons.edit_note, 'Corriger un prix', 'Prix, magasin ou contenance d\'un relevé',
+                    color: AppTheme.accent),
+                item('edit_action_store', Icons.storefront, 'Modifier un magasin', 'Le changer, le renommer ou le retirer'),
+                item('edit_action_category', Icons.category_outlined, 'Changer la catégorie',
+                    'Pour comparer avec les bons produits'),
+                item('rematch_product', Icons.find_replace, 'Pas le bon produit ?', 'Choisir la bonne fiche Open Food Facts'),
+                item('delete_product', Icons.delete_outline, 'Supprimer ce produit', 'Retire tous ses prix relevés',
+                    color: AppTheme.error),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'edit_action_scans':
+        await _handleEditScansList();
+      case 'edit_action_store':
+        await _pickStoreToEdit();
+      case 'edit_action_category':
+        await _chooseCategory();
+      case 'rematch_product':
+        await _rematchProduct();
+      case 'delete_product':
+        await _deleteProduct();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
       return _buildLoadingState();
     }
-    
+
     if (_error != null) {
       return _buildErrorState(_error!);
     }
-    
-    if (_analysisResult == null) {
+
+    final analysis = _analysisResult;
+    if (analysis == null) {
       return _buildEmptyState();
     }
-    
-    return DefaultTabController(
-      length: 4,
-      initialIndex: widget.initialTabIndex.clamp(0, 3),
-      child: Scaffold(
-        backgroundColor: AppTheme.backgroundDark,
-        appBar: AppBar(
-          leading: const AppBackButton(),
-          title: Text(
-            _analysisResult!.productName.toUpperCase(),
-            // Couleur explicite : le style de titre du thème n'en a pas (texte noir)
-            style: const TextStyle(fontSize: 18, color: AppTheme.textPrimary),
-            overflow: TextOverflow.ellipsis,
+
+    // Ouverte depuis une hausse : directement sur l'évolution du prix
+    if (widget.openOnEvolution && !_openedOnEvolution) {
+      _openedOnEvolution = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _evolutionKey.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300));
+      });
+    }
+
+    final prices = _storePrices;
+    final data = _data;
+
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundDark,
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: Text(
+          analysis.productName.toUpperCase(),
+          // Couleur explicite : le style de titre du thème n'en a pas (texte noir)
+          style: const TextStyle(fontSize: 18, color: AppTheme.textPrimary),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      body: ListView(
+        key: const ValueKey('product_page'),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          // Le produit
+          _ProductHeader(
+            product: _offProduct,
+            name: analysis.productName,
+            category: data?.category,
+            storeCount: prices?.storeCount ?? 0,
+            onChooseCategory: _chooseCategory,
           ),
-          bottom: const TabBar(
-            indicatorColor: AppTheme.primary,
-            labelColor: AppTheme.primary,
-            unselectedLabelColor: AppTheme.textSecondary,
-            tabs: [
-              Tab(
-                icon: Icon(Icons.info_outline),
-                text: 'Fiche',
+          const SizedBox(height: 16),
+
+          // Où l'acheter : prix par magasin, un tap pour modifier un magasin
+          if (prices != null)
+            StorePricesCard(prices: prices, onStoreTap: _handleStoreCardEdit)
+          else
+            const _InfoCard(text: 'Aucun magasin pour ce produit : ajoute un prix pour comparer.'),
+          const SizedBox(height: 24),
+
+          // Évolution du prix
+          _SectionTitle(key: _evolutionKey, icon: Icons.show_chart, title: 'Évolution du prix'),
+          PriceEvolutionSection(analysis: analysis, onEditPricePoint: _handleEditPricePoint),
+          const SizedBox(height: 24),
+
+          // Le moins cher dans la catégorie
+          const _SectionTitle(icon: Icons.category_outlined, title: 'Moins cher dans la catégorie'),
+          CategorySection(
+            category: data?.category,
+            group: data?.categoryGroup,
+            productKey: data?.productKey ?? '',
+            onChooseCategory: _chooseCategory,
+            onOpenProduct: _openProduct,
+          ),
+          const SizedBox(height: 24),
+
+          // Infos Open Food Facts, repliées
+          Container(
+            decoration: AppTheme.glassmorphism(),
+            clipBehavior: Clip.antiAlias,
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                key: const ValueKey('product_info_section'),
+                leading: const Icon(Icons.info_outline, color: AppTheme.primary),
+                title: const Text('Infos produit', style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700)),
+                subtitle: const Text(
+                  'Nutri-Score, nutriments, ingrédients',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
+                iconColor: AppTheme.primary,
+                collapsedIconColor: AppTheme.textSecondary,
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                children: [ProductInfoSection(product: _offProduct)],
               ),
-              Tab(
-                icon: Icon(Icons.trending_up),
-                text: 'Évolution',
+            ),
+          ),
+        ],
+      ),
+      // Actions sous le pouce
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: MagicButton(
+                  key: const ValueKey('add_store_price'),
+                  text: 'AJOUTER UN PRIX',
+                  icon: Icons.add,
+                  height: 54,
+                  onPressed: _addStorePrice,
+                ),
               ),
-              Tab(
-                icon: Icon(Icons.store),
-                text: 'Magasins',
-              ),
-              Tab(
-                icon: Icon(Icons.category_outlined),
-                text: 'Catégorie',
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('product_edit'),
+                  onPressed: _showEditSheet,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Modifier'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.textPrimary,
+                    side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.5)),
+                    minimumSize: const Size.fromHeight(54),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
               ),
             ],
           ),
-          actions: [
-            // Bouton pour rafraîchir
-            IconButton(
-              icon: const Icon(Icons.refresh, color: AppTheme.textPrimary),
-              onPressed: _loadAnalysis,
-            ),
-            PopupMenuButton<String>(
-              key: const ValueKey('product_actions'),
-              icon: const Icon(Icons.more_vert, color: AppTheme.textPrimary),
-              onSelected: (action) {
-                switch (action) {
-                  case 'edit_scans':
-                    _handleEditScansList();
-                    break;
-                  case 'change_store':
-                    _pickStoreToEdit();
-                    break;
-                  case 'add_price':
-                    _addStorePrice();
-                    break;
-                  case 'rematch':
-                    _rematchProduct();
-                    break;
-                  case 'delete':
-                    _deleteProduct();
-                    break;
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  key: ValueKey('action_edit_scans'),
-                  value: 'edit_scans',
-                  child: ListTile(
-                    leading: Icon(Icons.edit_note, color: AppTheme.accent),
-                    title: Text('Corriger un prix / scan'),
-                  ),
-                ),
-                PopupMenuItem(
-                  key: ValueKey('action_change_store'),
-                  value: 'change_store',
-                  child: ListTile(
-                    leading: Icon(Icons.store, color: AppTheme.primary),
-                    title: Text('Modifier un magasin'),
-                  ),
-                ),
-                PopupMenuItem(
-                  key: ValueKey('action_add_price'),
-                  value: 'add_price',
-                  child: ListTile(
-                    leading: Icon(Icons.add_business_outlined, color: AppTheme.primary),
-                    title: Text('Ajouter un prix dans un magasin'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'rematch',
-                  child: ListTile(
-                    leading: Icon(Icons.find_replace),
-                    title: Text('Corriger le produit Open Food Facts'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: ListTile(
-                    leading: Icon(Icons.delete_outline, color: AppTheme.error),
-                    title: Text('Supprimer ce produit', style: TextStyle(color: AppTheme.error)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        body: TabBarView(
-          children: [
-            // Onglet 0 : Fiche détaillée Open Food Facts
-            ProductInfoTab(
-              product: _offProduct,
-              analysis: _analysisResult!,
-              onRematch: _rematchProduct,
-              onDelete: _deleteProduct,
-              category: _data?.category,
-              onChooseCategory: _chooseCategory,
-            ),
-
-            // Onglet 1 : Évolution des prix
-            PriceEvolutionTab(
-              analysis: _analysisResult!,
-              onEditPricePoint: _handleEditPricePoint,
-            ),
-            
-            // Onglet 2 : Comparaison par magasin
-            StoreComparisonTab(
-              analysis: _analysisResult!,
-              onStoreEdit: _handleStoreCardEdit,
-              onAddPrice: _addStorePrice,
-              adviceByStore: _data?.adviceByStore ?? const {},
-            ),
-
-            // Onglet 3 : les autres produits de sa catégorie, au kg / L
-            CategoryTab(
-              category: _data?.category,
-              group: _data?.categoryGroup,
-              productKey: _data?.productKey ?? '',
-              onChooseCategory: _chooseCategory,
-              onOpenProduct: _openProduct,
-            ),
-          ],
         ),
       ),
     );
@@ -776,6 +831,183 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// En-tête de la fiche : photo, nom, marque, Nutri-Score, catégorie, contenance
+class _ProductHeader extends StatelessWidget {
+  final OFFProduct? product;
+  final String name;
+  final ProductCategory? category;
+  final int storeCount;
+  final VoidCallback onChooseCategory;
+
+  const _ProductHeader({
+    required this.product,
+    required this.name,
+    required this.category,
+    required this.storeCount,
+    required this.onChooseCategory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    final image = p?.imageUrl;
+    final hasImage = image != null && image.startsWith('http') && !image.contains('placeholder');
+    final contents = p?.quantity == null || p?.unit == null ? null : '${formatAmount(p!.quantity!)} ${p.unit}';
+    final brand = p?.brand;
+    return Container(
+      key: const ValueKey('product_header'),
+      padding: const EdgeInsets.all(14),
+      decoration: AppTheme.glassmorphism(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 92,
+            height: 92,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: hasImage ? 0.95 : 0.06),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: hasImage
+                ? Image.network(
+                    image,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted),
+                  )
+                : const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted, size: 38),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                if (brand != null && brand.isNotEmpty && brand != 'Marque inconnue')
+                  Text(brand, style: const TextStyle(color: AppTheme.textSecondary)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (p?.nutriscore != null) NutriScoreBadge(score: p!.nutriscore!),
+                    _HeaderChip(
+                      key: const ValueKey('header_category'),
+                      icon: Icons.category_outlined,
+                      text: category?.label ?? 'Choisir une catégorie',
+                      color: category == null ? AppTheme.warning : AppTheme.accent,
+                      onTap: onChooseCategory,
+                    ),
+                    if (contents != null) _HeaderChip(icon: Icons.scale_outlined, text: contents, color: AppTheme.accent),
+                    if (storeCount > 0)
+                      _HeaderChip(
+                        icon: Icons.storefront,
+                        text: '$storeCount magasin${storeCount > 1 ? 's' : ''}',
+                        color: AppTheme.success,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderChip extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _HeaderChip({super.key, required this.icon, required this.text, required this.color, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 13),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.expand_more, color: color, size: 14),
+          ],
+        ],
+      ),
+    );
+    return onTap == null ? chip : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(8), child: chip);
+  }
+}
+
+/// Titre d'une section de la fiche
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+
+  const _SectionTitle({super.key, required this.icon, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: AppTheme.primary, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              title,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: AppTheme.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  final String text;
+
+  const _InfoCard({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.glassmorphism(),
+      child: Text(text, style: const TextStyle(color: AppTheme.textSecondary)),
     );
   }
 }

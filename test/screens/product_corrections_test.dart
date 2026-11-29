@@ -152,8 +152,11 @@ void main() {
       var changed = 0;
       await openDetail(tester, onChanged: () async => changed++);
 
-      // Démarrée hors de l'horloge simulée : ses écritures Hive (E/S réelles) aboutissent
-      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('delete_product'))));
+      // « Modifier » en bas de la fiche, démarré hors de l'horloge simulée : les
+      // écritures Hive (E/S réelles) qui suivent aboutissent
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_edit'))));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('delete_product')));
       await _settle(tester);
       expect(find.text('Supprimer « Lessive » ?'), findsOneWidget);
       expect(find.textContaining('2 scans de ce produit seront retirés'), findsOneWidget);
@@ -171,8 +174,9 @@ void main() {
       var changed = 0;
       await openDetail(tester, onChanged: () async => changed++);
 
-      // Démarrée hors de l'horloge simulée : ses écritures Hive (E/S réelles) aboutissent
-      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('rematch_product'))));
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_edit'))));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('rematch_product')));
       await _settle(tester);
       expect(find.text('Lait demi-écrémé Lactel'), findsOneWidget);
 

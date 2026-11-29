@@ -147,7 +147,6 @@ void main() {
           repository: repository,
           productId: 'cafe_123',
           productName: 'Café Moulu',
-          initialTabIndex: 2,
           analysisService: ProductAnalysisService(repository, lookupBarcode: (_) async => null),
         ),
       ));

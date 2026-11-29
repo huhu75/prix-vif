@@ -1,150 +1,34 @@
-// Onglet « Fiche » de la fiche produit : informations Open Food Facts (scores, nutriments)
+// Section « Infos produit » de la fiche produit : informations Open Food Facts (scores, nutriments)
 import 'package:flutter/material.dart';
 import '../../theme.dart';
-import '../../models/product_analysis_models.dart';
-import '../../models/product_category.dart';
 import '../../services/open_food_facts_service.dart';
 
-class ProductInfoTab extends StatelessWidget {
+/// Infos Open Food Facts du produit (section repliable de la fiche) :
+/// Nutri-Score, NOVA, Eco-Score, repères et valeurs nutritionnelles,
+/// ingrédients, allergènes, catégories
+class ProductInfoSection extends StatelessWidget {
   final OFFProduct? product;
-  final ProductAnalysisResult analysis;
 
-  /// Ouvre la recherche Open Food Facts pour corriger la correspondance
-  final VoidCallback? onRematch;
-
-  /// Supprime le produit
-  final VoidCallback? onDelete;
-
-  /// Catégorie du produit (comparaison avec les autres marques)
-  final ProductCategory? category;
-
-  /// Ouvre le choix de catégorie
-  final VoidCallback? onChooseCategory;
-
-  const ProductInfoTab({
-    super.key,
-    required this.product,
-    required this.analysis,
-    this.onRematch,
-    this.onDelete,
-    this.category,
-    this.onChooseCategory,
-  });
-
-  /// Catégorie du produit avec le bouton Choisir / Modifier
-  Widget _buildCategory(BuildContext context) {
-    if (onChooseCategory == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return Container(
-      key: const ValueKey('product_category_card'),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: AppTheme.glassmorphism(),
-      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-      child: Row(
-        children: [
-          const Icon(Icons.category_outlined, color: AppTheme.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Catégorie', style: theme.textTheme.labelSmall?.copyWith(color: AppTheme.textMuted)),
-                Text(
-                  category?.label ?? 'Sans catégorie : choisis-la pour comparer aux autres marques',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: category == null ? AppTheme.textSecondary : AppTheme.textPrimary,
-                    fontWeight: category == null ? FontWeight.w400 : FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            key: const ValueKey('info_choose_category'),
-            onPressed: onChooseCategory,
-            child: Text(category == null ? 'Choisir' : 'Modifier'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActions() {
-    if (onRematch == null && onDelete == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        children: [
-          if (onRematch != null)
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const ValueKey('rematch_product'),
-                onPressed: onRematch,
-                icon: const Icon(Icons.find_replace, size: 18),
-                label: const Text('Pas le bon produit ?'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.primary,
-                  side: const BorderSide(color: AppTheme.primary),
-                ),
-              ),
-            ),
-          if (onRematch != null && onDelete != null) const SizedBox(width: 10),
-          if (onDelete != null)
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const ValueKey('delete_product'),
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Supprimer'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.error,
-                  side: const BorderSide(color: AppTheme.error),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  const ProductInfoSection({super.key, required this.product});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (product == null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildActions(),
-            _buildCategory(context),
-            const Expanded(
-              child: Center(
-                child: Text(
-                  'Aucune information Open Food Facts disponible',
-                  style: TextStyle(color: AppTheme.textSecondary),
-                ),
-              ),
-            ),
-          ],
+      return const Padding(
+        padding: EdgeInsets.all(8),
+        child: Text(
+          'Aucune information Open Food Facts disponible',
+          style: TextStyle(color: AppTheme.textSecondary),
         ),
       );
     }
 
     final p = product!;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 0. Corriger la correspondance Open Food Facts / supprimer le produit
-          _buildActions(),
-          _buildCategory(context),
-
-          // 1. En-tête Premium avec image, marque, quantité, EAN
-          _buildPremiumHeader(context, p),
-          const SizedBox(height: 16),
-
           // 2. Ligne des 3 indices : Nutri-Score, Nova, Eco-Score
           _buildScoresRow(context, p),
           const SizedBox(height: 20),
@@ -268,93 +152,7 @@ class ProductInfoTab extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildPremiumHeader(BuildContext context, OFFProduct p) {
-    final theme = Theme.of(context);
-    final sizeLabel = (p.quantity != null) ? '${p.quantity} ${p.unit ?? ""}' : 'Quantité inconnue';
-
-    return Container(
-      decoration: AppTheme.glassmorphism(),
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Image du produit
-          Hero(
-            tag: 'product_image_${p.barcode}',
-            child: Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceDark,
-                borderRadius: BorderRadius.circular(16),
-                image: p.imageUrl != null
-                    ? DecorationImage(
-                        image: NetworkImage(p.imageUrl!),
-                        fit: BoxFit.contain,
-                      )
-                    : null,
-                border: Border.all(color: AppTheme.surfaceLight, width: 1),
-              ),
-              child: p.imageUrl == null
-                  ? const Icon(Icons.shopping_bag, size: 40, color: AppTheme.textMuted)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 16),
-          // Informations textuelles
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  p.name,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: AppTheme.textPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  p.brand,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: AppTheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(Icons.info_outline, size: 14, color: AppTheme.textMuted),
-                    const SizedBox(width: 4),
-                    Text(
-                      'EAN : ${p.barcode}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.scale, size: 14, color: AppTheme.textMuted),
-                    const SizedBox(width: 4),
-                    Text(
-                      sizeLabel,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+      );
   }
 
   Widget _buildScoresRow(BuildContext context, OFFProduct p) {
