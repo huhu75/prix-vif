@@ -1,6 +1,14 @@
-# CLAUDE.md — Règles pour Claude (prix_vif)
+# CLAUDE.md — Règles et architecture de prix_vif (pour tous les assistants IA)
 
-Ce fichier définit des règles **obligatoires** pour toute session de travail sur ce dépôt.
+Ce fichier est **le seul fichier d'instructions** du dépôt. Ses règles sont **obligatoires** pour toute session de travail, quel que soit l'assistant :
+
+| Assistant | Comment il lit ce fichier |
+|---|---|
+| Claude (Claude Code) | directement, `CLAUDE.md` |
+| Mistral Vibe | `AGENTS.md`, un lien symbolique vers `CLAUDE.md` |
+| Gemini (Gemini CLI) | `.gemini/settings.json` (`"context": {"fileName": "CLAUDE.md"}`) |
+
+On ne modifie que `CLAUDE.md`. Ne jamais remplacer `AGENTS.md` par une copie, ni recréer un `AGENT.MD` ou un `GEMINI.md` séparé.
 
 ---
 
@@ -85,7 +93,8 @@ Quelques proches, pas forcément à l'aise avec la technique. L'app doit se comp
 - [ ] Pied de page `*Dernière mise à jour : ...*` et `*Statut : ...*` à jour
 - [ ] Sections du README concernées (fonctionnalités, utilisation, structure, dépendances) synchronisées avec le code
 - [ ] `version:` de `pubspec.yaml` = version de la dernière entrée
-- [ ] `AGENT.MD` mis à jour si l'architecture a changé (Règle 2)
+- [ ] Section « Architecture technique » de ce fichier mise à jour si l'architecture a changé (Règle 2)
+- [ ] Commit sur une branche au préfixe de l'assistant (Règle 3)
 
 ### Exemple d'entrée
 
@@ -111,8 +120,122 @@ Le README est la vitrine du projet : toute personne qui clone le dépôt doit co
 
 ---
 
-## 📌 Règle 2 — Cohérence avec AGENT.MD
+## 📌 Règle 2 — La documentation technique est dans ce fichier
 
-- `AGENT.MD` reste la **documentation technique d'architecture** (flux, étapes d'implémentation, détails internes). Ne pas y mettre de changelog.
+- La **documentation technique** (architecture, flux, choix internes) est la section « 🏗️ Architecture technique » ci-dessous. Pas de changelog ici.
 - `README.md` est la **documentation utilisateur + changelog versionné**.
-- Si une étape modifie l'architecture décrite dans `AGENT.MD`, mettre les deux à jour dans le même commit.
+- Si une étape modifie l'architecture décrite ci-dessous, mettre à jour cette section dans le même commit que le code et le README.
+- La section décrit l'app **telle qu'elle est** : remplacer ce qui devient faux, ne pas empiler l'historique (il est dans le README).
+
+---
+
+## 🌿 Règle 3 — Nom des branches : le préfixe de l'assistant
+
+Toute branche ouverte par un assistant IA commence par le préfixe de **l'assistant qui l'ouvre** :
+
+| Assistant | Préfixe | Exemple |
+|---|---|---|
+| Claude (Claude Code) | `claude/` | `claude/menage-v2-5-1` |
+| Mistral Vibe | `vibe/` | `vibe/correction-prix-magasin` |
+| Gemini (Gemini CLI) | `gemini/` | `gemini/fix-scan-ticket` |
+
+- Après le préfixe : un nom court en minuscules, mots séparés par des tirets, qui dit ce que fait la branche.
+- Jamais le préfixe d'un autre assistant.
+- Une branche créée sans le bon préfixe est renommée (`git branch -m`) avant d'être poussée.
+- Un assistant absent du tableau demande son préfixe au propriétaire avant de créer une branche.
+
+---
+
+## 🏗️ Architecture technique
+
+App Flutter (Dart 3.10) pour Android et iOS ; le web (`flutter run -d web-server`) sert seulement à prévisualiser. Toutes les données restent sur le téléphone (Hive). La clé Mistral vient de `--dart-define-from-file=.env` (fichier ignoré par git), sinon de la box `settings`.
+
+### Les deux flux de scan
+
+```
+Bouton Scanner (barre du bas) ─► ScanScreen plein écran
+  ├─ Code-barres : mobile_scanner → Open Food Facts par EAN (cache d'abord)
+  │                → ScanResultScreen (comparatif des magasins, prix, magasin pré-rempli)
+  │                → une session `barcode` d'un article
+  └─ Ticket : photo → compression (≤ 1024 px, JPEG 80 %) → Mistral vision (JSON)
+              → JSON brut persisté → matching Open Food Facts par nom
+              → TicketConfirmationSheet (magasin, candidats à valider) → une session `ticket`
+Hors ligne : le ticket est mis en file (`pending_offline_scans`) et importé au retour du réseau.
+```
+
+### Où est quoi (`lib/`)
+
+| Dossier | Contenu |
+|---|---|
+| `main.dart` | `MainScreen` : navigation, chargement des sessions, ouverture des écrans |
+| `screens/` | un fichier par écran (accueil, produits, ma liste, profil, scanner, résultat du scan, fiche produit, historique, magasins) |
+| `widgets/` | composants ; sous-dossiers par écran : `scan/`, `product_detail/`, `my_list/`, `dashboard/` (cartes communes, `StoresTab`) |
+| `analytics/` | tous les calculs de prix, sans widget, testés seuls (`test/analytics/`) |
+| `services/` | `ScanRepository` (Hive), Open Food Facts, Mistral, catégories, connectivité, caméra, export CSV, `ProductAnalysisService` (données de la fiche) |
+| `models/` | modèles Hive (`hive_models.dart`), catégorie, modèles de la fiche produit ; `models.dart` : `ScannedItem`, `ScanSession` |
+| `utils/` | compression d'image, prix au kg / L (`unit_price.dart`), recherche (`product_search.dart`), formats de prix (`price_format.dart`) |
+
+Règles de découpage :
+- Tout nouveau calcul va dans `lib/analytics/` avec ses tests ; les écrans ne font qu'afficher.
+- Les écrans gardent l'état et les flux ; les widgets ne reçoivent que des valeurs et des callbacks.
+- Les prix s'affichent toujours avec `formatEuros` / `formatSignedEuros` / `formatPriceNumber` (« 1,20 € ») ; les champs de saisie acceptent la virgule et le point.
+
+### Stockage (Hive, `ScanRepository`)
+
+- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`), `product_categories`, `shopping_list` (`ShoppingListItem`, clé = clé produit).
+- Sérialisation en `Map`, sans `TypeAdapter` ni `build_runner`.
+- Données de démo injectées une seule fois (`demo_seeded`) ; `removeDemoData` ne retire que les sessions de démo.
+- `saveScan` déplace les articles déjà rattachés à une autre session et supprime les sessions devenues vides.
+
+### Produits, magasins, catégories
+
+- Identité d'un produit : `productKeyOf` = `bc_<EAN>`, sinon nom + marque ; la fiche reçoit le code-barres, sinon le nom (jamais l'id d'un article). Corrections et suppressions au niveau produit (`deleteProduct`, `rematchProduct`, `changeStoreForProduct`…) passent par `_matchesProduct` : ce qui est affiché sur la fiche est exactement ce qui est modifié.
+- Un magasin n'est qu'un nom (`storeName` de l'article et de la session). `defaultStores` est la seule liste par défaut. `renameStore` change articles et sessions puis masque l'ancien nom ; une session ne prend un nouveau magasin que si tous ses articles y sont (`_syncScanStore`). `unknownStoreLabel` (« Inconnu ») = article sans magasin.
+- Magasin pré-rempli au scan et au ticket : le dernier utilisé (`getSelectedStore`). Un ticket ne s'importe pas sans magasin.
+- Catégories : `CategoryService` remplit la catégorie depuis Open Food Facts (`applyFromProduct`, `fillMissing`) ; une catégorie choisie à la main (`ProductCategory.custom`, `manual`) n'est jamais écrasée.
+
+### Calculs (`lib/analytics/`)
+
+- `ProductObservation` (un article + sa clé produit + son magasin résolu), `groupByProduct`, `latestByStore` : briques de tous les calculs. `DashboardStats.fromSessions` regroupe ce que lisent l'Accueil, Produits et Ma liste.
+- Comparaison d'un **même** produit (magasins, évolution) : par article. Entre produits **différents** (catégorie, conseil) : au kg / L / unité quand les contenances sont connues et de même nature, jamais en mélangeant les deux. Une ligne de ticket « N articles de X » devient un pack `N x X` (`ticketLineQuantity`).
+- `ProductStorePrices` : dernier prix par magasin, du moins cher au plus cher ; `StorePricesCard` lui donne les rôles `best` / `avoid` (le plus cher, à plus d'un centime) / `other` / `alone`.
+- `PriceChange` : dernier prix contre l'achat précédent **dans le même magasin**, écart de plus d'un centime.
+- Panier (`ShoppingBasketAnalysis`) et Ma liste (`ShoppingListAnalysis`) : **aucun prix estimé**, seuls les prix réellement relevés comptent ; classement par indice de prix ; conclusion seulement à partir de 3 produits comparés en commun (`minCommonProducts`) ; panier panaché = chaque produit là où il est le moins cher.
+- `CategoryGroup` (moins cher de la catégorie, au kg / L) et `PriceAdvice` (conseil au scan).
+
+### Open Food Facts et Mistral
+
+- Open Food Facts : produit par EAN (`/api/v2/product/{ean}`), recherche par nom (`/cgi/search.pl`), avec repli sur Open Products Facts puis Open Beauty Facts. La recherche est limitée (~10 appels/min, HTTP 503 en rafale) : `_getWithRetry` réessaie après 1,5 s puis 3 s ; un résultat de repli n'est pas mis en cache.
+- Matching d'une ligne de ticket (`searchByNameWithTwoPasses`, trois passes) : nom complet, puis nom nettoyé (`cleanProductName` : contenances, mots génériques, abréviations de `ticketAbbreviations` développées), puis nom nettoyé moins un ou deux mots. Le cache (`name:<nom>`) ne sert qu'au matching automatique ; une recherche tapée interroge d'abord le réseau et lève `OFFSearchUnavailableException` si personne ne répond. Les candidats sont toujours montrés à l'utilisateur.
+- Mistral : modèle `mistral-small-latest` (vision), réponse JSON `{"articles": [{"nom", "prix", "quantite"}]}`, produits non alimentaires compris, abréviations écrites en toutes lettres.
+- Coûts Mistral : toujours compresser l'image (l'envoi est bloqué si la compression échoue), persister le JSON brut pour rejouer le matching sans nouvel appel, mettre en cache les EAN et libellés déjà trouvés, utiliser des réponses simulées dans les tests.
+
+### Navigation (v2)
+
+- `MainScreen` : `IndexedStack` de 4 onglets (Accueil 0, Produits 1, Ma liste 2, Profil 3) et `AppNavBar` avec le bouton Scanner central (`nav_scan`). Le scanner, la fiche produit, l'historique, le détail d'une session et Mes magasins sont poussés (`Navigator.push`). Bouton retour d'Android : revient à l'Accueil (`PopScope`).
+- Accueil (`home_screen.dart`) : recherche fixée en haut, raccourcis de catégorie (à partir de 3), carte du panier (seulement si concluante), Où économiser, derniers scans, hausses ; `_FirstScanCard` seulement sans aucun scan.
+- Produits (`products_screen.dart`) : une seule liste, puces `ProductsFilter` (Tous, En hausse, En baisse, Catégories), recherche `ProductSearchQuery` en bas (sous le pouce). `MainScreen` recrée l'écran à chaque demande (`_productsRequest`) avec `initialFilter`, `focusSearch`, `initialQuery`.
+- Scanner (`scan_screen.dart`) : caméra allumée dès l'ouverture en mode code-barres, arrêtée en mode ticket, pendant le Résultat du scan et en arrière-plan. `handleBarcode` (`@visibleForTesting`) → `ScanResultScreen` → `ScanSaved` / `ScanSkipped` ; bandeau « N prix enregistrés · Annuler le dernier ». Erreur caméra : `CameraService.friendlyError`, sans masquer le mode ticket.
+- Fiche produit (`product_detail_screen.dart`) : une seule page (en-tête, `StorePricesCard` avec `onStoreTap`, `PriceEvolutionSection`, `CategorySection`, `ProductInfoSection` repliée). En bas : « Ajouter un prix » et « Modifier » (feuille : corriger un prix, modifier un magasin, catégorie, pas le bon produit, supprimer). `openOnEvolution` fait défiler jusqu'à l'évolution.
+- Ma liste (`my_list_screen.dart`) : liste vide → panier habituel (`StoresTab`) ; sinon `ShoppingListView` (synthèse `ListSynthesisCard`, puis la liste). « + Ma liste » est sur la fiche et sur le Résultat du scan.
+- Recherche (`product_search.dart`) : sans accents ni ponctuation ; chaque mot tapé doit correspondre (début de mot, milieu de mot dès 3 lettres, une faute de frappe dès 5 lettres), pondéré par champ (nom, marque, catégorie, magasin, code-barres).
+
+### Décisions prises
+
+- Style : on garde l'identité visuelle (titres néon, verre dépoli, dégradés, `MagicButton`). Une proposition d'interface se montre avec les vrais composants (prototype Flutter et captures), pas en maquette plate.
+- Magasin : demandé au moment d'enregistrer le prix, pré-rempli ; vérifier un prix n'en a pas besoin.
+- Caméra : allumée au tap sur Scanner, jamais à l'ouverture de l'app.
+- Hors périmètre : distance et carte des magasins, disponibilité, avis, recommandations « IA », alertes push, favoris, compte utilisateur.
+
+### Points ouverts
+
+- Recherche de l'onglet Produits : en bas (sous le pouce) ; à remonter si l'usage le demande.
+- Catégories Open Food Facts sans nom français : affichées en anglais (« Confectionary based spreads »).
+- Données de démo : un seul produit relevé dans deux magasins, donc pas de conclusion du panier.
+- Scan en rayon jamais essayé avec la caméra d'un vrai téléphone (le navigateur la bloque).
+
+### Tests
+
+- `flutter test` et `flutter analyze` avant chaque commit.
+- Tests avec Hive réel : les écritures se font dans `tester.runAsync` (sinon le `Hive.deleteFromDisk` du `tearDown` bloque). Garder les tests d'app complète et ceux du dépôt réel dans des fichiers séparés.
+- `MagicButton` s'anime en continu : ne jamais utiliser `pumpAndSettle` sur un écran qui en contient un.

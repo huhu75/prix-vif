@@ -8,6 +8,13 @@
 
 ## 📋 Historique des versions
 
+### v2.5.2 — 2026-12-12 — Un seul fichier d'instructions pour tous les assistants IA
+
+- **Supprimé** : `AGENT.MD`. Ce qui servait encore (flux de scan, stockage Hive, règles de calcul, Open Food Facts et Mistral, navigation, décisions, points ouverts) est condensé dans la nouvelle section « 🏗️ Architecture technique » de `CLAUDE.md` ; les plans d'implémentation déjà réalisés et les descriptions d'écrans disparus ne sont pas repris
+- **Ajouté** : Règle 3 de `CLAUDE.md` : toute branche ouverte par un assistant IA commence par son préfixe (`claude/`, `vibe/`, `gemini/`)
+- **Ajouté** : `AGENTS.md`, lien symbolique vers `CLAUDE.md`, lu par Mistral Vibe, et `.gemini/settings.json` qui fait lire `CLAUDE.md` à Gemini CLI : les trois assistants suivent les mêmes règles depuis un seul fichier
+- **Modifié** : Règle 2 de `CLAUDE.md` (la documentation technique est dans `CLAUDE.md`) et sa checklist de commit ; renvois du README vers `AGENT.MD` remplacés
+
 ### v2.5.1 — 2026-12-12 — Ménage : prix à la française, tutoiement, code mort
 
 - **Modifié** : tous les prix s'affichent avec une **virgule** (« 1,20 € », « 1,49 €/L », « +0,20 € ») : fiche produit, scanner, Résultat du scan, comparatif des magasins, ticket, Ma liste, Produits, historique, graphique d'évolution. Un seul formateur, `lib/utils/price_format.dart` (`formatEuros`, `formatSignedEuros`, `formatPriceNumber`), remplace les 5 copies locales ; le champ prix de la correction d'un article s'ouvre aussi avec une virgule (la saisie accepte toujours le point)
@@ -606,7 +613,9 @@ prix_vif/
 │
 ├── test/                           # Tests unitaires et widgets (modèles, dépôt Hive, écrans)
 ├── pubspec.yaml                    # Dépendances Flutter
-├── AGENT.md                        # Documentation technique
+├── CLAUDE.md                       # Règles et architecture technique (seul fichier d'instructions des assistants IA)
+├── AGENTS.md                       # Lien vers CLAUDE.md (lu par Mistral Vibe)
+├── .gemini/settings.json           # Fait lire CLAUDE.md à Gemini CLI
 └── README.md                       # Cette documentation
 ```
 
@@ -706,13 +715,12 @@ Toutes les fonctionnalités principales sont désormais opérationnelles :
 
 ## 🚀 Évolution Possible
 
-**En cours** : refonte de la navigation en 5 étapes (étape 1 faite). Le plan détaillé, les décisions et les points ouverts sont dans `AGENT.MD`, section « Plan de la navigation v2 ».
+La refonte de la navigation en 5 étapes est terminée (v2.0.0 → v2.5.0). Les décisions prises et les points ouverts sont dans `CLAUDE.md`, section « Architecture technique ».
 
 Pour aller plus loin :
 - [ ] Synchronisation cloud (Firebase/Back4App) pour sauvegarder l'historique
 - [ ] Export PDF des sessions de scan
 - [ ] Alertes sur produits peu sains (basé sur Nutri-Score)
-- [ ] Intégration avec des listes de courses (prévue à l'étape 5 de la navigation v2)
 - [ ] Partage de sessions entre utilisateurs
 
 ---
@@ -751,7 +759,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 12 Décembre 2026 (v2.5.1 — voir Historique des versions)*
-*Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
-*Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (comparatif où aller / où éviter, magasin pré-rempli, enregistrement et annulation) ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, comparaisons au kg / L, données corrigeables et export CSV*
+*Dernière mise à jour : 12 Décembre 2026 (v2.5.2 — voir Historique des versions)*
+*Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (comparatif où aller / où éviter, magasin pré-rempli, enregistrement et annulation) ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, comparaisons au kg / L, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
