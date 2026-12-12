@@ -72,6 +72,27 @@ class OFFProduct {
     this.categoryId,
   });
 
+  /// Même fiche avec d'autres valeurs (ex. le code-barres scanné sur la fiche choisie)
+  OFFProduct copyWith({String? barcode, String? name, String? brand, double? quantity, String? unit, String? source}) =>
+      OFFProduct(
+        barcode: barcode ?? this.barcode,
+        name: name ?? this.name,
+        brand: brand ?? this.brand,
+        nutriscore: nutriscore,
+        categories: categories,
+        imageUrl: imageUrl,
+        quantity: quantity ?? this.quantity,
+        unit: unit ?? this.unit,
+        ecoscore: ecoscore,
+        novaGroup: novaGroup,
+        ingredients: ingredients,
+        allergens: allergens,
+        nutrientLevels: nutrientLevels,
+        nutriments: nutriments,
+        source: source ?? this.source,
+        categoryId: categoryId,
+      );
+
   factory OFFProduct.fromJson(String barcode, Map<String, dynamic> json, {String source = 'Open Food Facts'}) {
     final p = json['product'] as Map<String, dynamic>? ?? json;
 

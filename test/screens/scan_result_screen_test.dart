@@ -174,6 +174,89 @@ void main() {
     expect(find.text('Déjà vu dans 3 magasins'), findsNothing);
   });
 
+  testWidgets('produit inconnu : nom et contenance saisis, prix au kg, enregistrés avec le prix', (tester) async {
+    final result = await open(tester, const ScanResultScreen(barcode: '999', initialStore: 'Lidl'));
+    expect(find.byKey(const ValueKey('scan_result_find_product')), findsNothing, reason: 'pas de recherche fournie');
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_name')), 'Sablés de Retz');
+    await tester.enterText(find.byKey(const ValueKey('scan_result_amount')), '250');
+    await tester.tap(find.byKey(const ValueKey('scan_result_unit_g')));
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '2,10');
+    await tester.pump();
+    expect(find.text('soit 8,40 €/kg'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.product?.name, saved.product?.barcode), (2.10, 'Sablés de Retz', '999'));
+    expect((saved.product?.quantity, saved.product?.unit), (250.0, 'g'));
+  });
+
+  testWidgets('produit inconnu laissé sans nom : le prix s\'enregistre quand même', (tester) async {
+    final result = await open(tester, const ScanResultScreen(barcode: '999', initialStore: 'Lidl'));
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '2,10');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect(saved.price, 2.10);
+    expect(saved.product, isNull);
+  });
+
+  testWidgets('« Chercher sa fiche » : la fiche choisie garde le code-barres scanné', (tester) async {
+    String? searched;
+    final result = await open(
+      tester,
+      ScanResultScreen(
+        barcode: '999',
+        initialStore: 'Lidl',
+        searchProducts: (query) async {
+          searched = query;
+          return [_milk];
+        },
+      ),
+    );
+    await tester.enterText(find.byKey(const ValueKey('scan_result_name')), 'lait lactel');
+    await tester.tap(find.byKey(const ValueKey('scan_result_find_product')));
+    await _settle(tester);
+    expect(find.text('Trouver ce produit'), findsOneWidget);
+    expect(searched, 'lait lactel');
+    await tester.tap(find.byKey(const ValueKey('off_match_result_0')));
+    await _settle(tester);
+
+    expect(find.text('PRODUIT RECONNU'), findsWidgets);
+    expect(find.text('Lait demi-écrémé'), findsOneWidget);
+    expect(find.byKey(const ValueKey('scan_result_change_product')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '0,99');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.product?.name, saved.product?.barcode, saved.product?.unit), ('Lait demi-écrémé', '999', 'L'));
+  });
+
+  testWidgets('nouveau produit sans code-barres : il faut un nom', (tester) async {
+    final result = await open(tester, const ScanResultScreen(barcode: '', initialName: 'Bananes', initialStore: 'Lidl'));
+    expect(find.text('NOUVEAU PRODUIT'), findsWidgets);
+    expect(find.text('Sans code-barres : tu le retrouveras par son nom'), findsOneWidget);
+    expect(find.text('Bananes'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_name')), '');
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1,99');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    expect(result(), isNull, reason: 'sans nom ni code-barres, rien à enregistrer');
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_name')), 'Bananes bio');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.product?.name, saved.product?.barcode), ('Bananes bio', ''));
+  });
+
   testWidgets('« Scanner le suivant sans enregistrer »', (tester) async {
     final result = await open(
       tester,
@@ -193,7 +276,7 @@ void main() {
         product: _milk,
         knownPrices: _milkPrices,
         initialStore: 'Lidl',
-        onAddToList: (q) async => addedQty = q,
+        onAddToList: (q, _) async => addedQty = q,
       ),
     );
     await tester.tap(find.byKey(const ValueKey('scan_result_add_to_list')));
