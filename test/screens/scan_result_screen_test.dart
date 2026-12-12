@@ -69,8 +69,10 @@ void main() {
     expect(find.text('PRODUIT RECONNU'), findsWidgets);
     expect(find.text('Déjà vu dans 3 magasins'), findsOneWidget);
     expect(find.text('1 L'), findsOneWidget);
-    // Comparatif tout de suite, sans rien saisir : Monoprix est le plus cher
-    expect(find.text('Le plus cher ici : 0,40 € de moins chez Lidl.'), findsOneWidget);
+    // Verdict tout de suite, en haut, sans rien saisir : Monoprix est le plus cher
+    expect(find.text('0,40 € moins cher chez Lidl'), findsOneWidget);
+    expect(find.text('Ici, c\'est le plus cher de tes 3 magasins.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('store_prices_verdict')), findsNothing, reason: 'pas de doublon dans le comparatif');
     expect(find.text('chez Monoprix'), findsOneWidget);
 
     // Pas de prix : Enregistrer ne fait rien
@@ -80,13 +82,62 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '0,89');
     await tester.pump();
-    expect(find.text('Tu es au bon endroit : c\'est ici le moins cher.'), findsOneWidget);
+    expect(find.text('Bon prix ici'), findsOneWidget);
+    expect(find.text('−0,46 € (−34 %) depuis le 22/11 ici'), findsOneWidget);
     expect(find.text('0,89 €/L'), findsOneWidget);
+
+    // −34 % par rapport au dernier relevé : le garde-fou fait confirmer
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    expect(find.text('0,89 € ?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('price_check_confirm')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.store), (0.89, 'Monoprix'));
+  });
+
+  testWidgets('prix inchangé : « Toujours 1,09 € » puis Enregistrer, sans clavier', (tester) async {
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices, initialStore: 'Carrefour'),
+    );
+    expect(find.text('Toujours 1,09 €'), findsOneWidget);
+    expect(find.text('relevé il y a 10 j'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_same_price')));
+    await tester.pump();
+    expect(find.text('Même prix que le 21/11 ici'), findsOneWidget);
+    expect(find.byKey(const ValueKey('scan_result_same_price')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('scan_result_save')));
     await _settle(tester);
     final saved = result() as ScanSaved;
-    expect((saved.price, saved.store), (0.89, 'Monoprix'));
+    expect((saved.price, saved.store), (1.09, 'Carrefour'));
+  });
+
+  testWidgets('garde-fou : 10,90 au lieu de 1,09, « Corriger » revient au prix', (tester) async {
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices, initialStore: 'Carrefour'),
+    );
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '10,90');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    expect(find.text('10,90 € ?'), findsOneWidget);
+    expect(find.textContaining('Dernier relevé : 1,09 € chez Carrefour'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('price_check_fix')));
+    await _settle(tester);
+    expect(result(), isNull, reason: 'rien d\'enregistré');
+    expect(find.text('10,90 € ?'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1,15');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.store), (1.15, 'Carrefour'));
   });
 
   testWidgets('sans magasin connu : il faut le choisir, d\'un tap', (tester) async {

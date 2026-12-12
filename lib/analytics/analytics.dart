@@ -9,3 +9,5 @@ export 'shopping_list_analysis.dart';
 export 'store_comparison.dart';
 export 'category_comparison.dart';
 export 'price_advice.dart';
+export 'scan_verdict.dart';
+export 'store_price_rows.dart';

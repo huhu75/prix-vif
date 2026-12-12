@@ -74,11 +74,45 @@ void main() {
     });
 
     test('un seul magasin : rien à comparer ; même prix partout : pas de magasin à éviter', () {
-      final single = ProductStorePrices(productId: '1', name: 'X', storePrices: [StorePrice('Lidl', 1, DateTime(2026))]);
+      final single = ProductStorePrices(productId: '1', name: 'X', storePrices: [StorePrice('Lidl', 1, DateTime(2026, 11, 20))]);
       expect(buildStorePriceRows(single).single.role, StorePriceRole.alone);
 
       final rows = buildStorePriceRows(single, currentStore: 'Aldi', typedPrice: 1);
       expect(rows.map((r) => r.role), everyElement(StorePriceRole.best));
+    });
+  });
+
+  group('prix anciens (plus de 60 jours)', () {
+    // Aujourd'hui = 1/12/2026 (test/flutter_test_config.dart)
+    final prices = ProductStorePrices(productId: '1', name: 'X', storePrices: [
+      StorePrice('Leclerc', 0.99, DateTime(2026, 8, 1)),
+      StorePrice('Lidl', 1.10, DateTime(2026, 11, 25)),
+      StorePrice('Carrefour', 1.49, DateTime(2026, 11, 30)),
+    ]);
+
+    test('hors comparaison : ni « moins cher » ni « à éviter », placés à la fin', () {
+      final rows = buildStorePriceRows(prices, currentStore: 'Carrefour');
+      expect(rows.map((r) => (r.storeName, r.role)), [
+        ('Lidl', StorePriceRole.best),
+        ('Carrefour', StorePriceRole.avoid),
+        ('Leclerc', StorePriceRole.stale),
+      ]);
+    });
+
+    test('limite : 60 jours compte encore, 61 jours non', () {
+      expect(isStalePrice(DateTime(2026, 10, 2)), isFalse);
+      expect(isStalePrice(DateTime(2026, 10, 1)), isTrue);
+    });
+
+    testWidgets('grisés, « Prix ancien, à vérifier », âge en clair', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(body: SingleChildScrollView(child: StorePricesCard(prices: prices, currentStore: 'Carrefour'))),
+      ));
+      expect(find.text('Où l\'acheter ? 2 magasins comparés'), findsOneWidget);
+      expect(find.text('Prix ancien, à vérifier · relevé il y a 4 mois'), findsOneWidget);
+      expect(find.text('Le moins cher · vas-y · relevé il y a 6 j'), findsOneWidget);
+      expect(find.text('À éviter · +0,39 € · relevé hier'), findsOneWidget);
     });
   });
 
