@@ -138,5 +138,137 @@ void main() {
       expect(find.byKey(const ValueKey('scan_session_banner')), findsNothing);
       expect(repository.countProductArticles('999'), 0);
     });
+
+    testWidgets('produit inconnu nommé : reconnu par son nom au scan suivant', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: ScanScreen(repository: repository, lookupBarcode: (_) async => null),
+      ));
+      await _settleIo(tester);
+      final scanner = tester.state<ScanScreenState>(find.byType(ScanScreen));
+
+      await tester.runAsync(() async {
+        scanner.handleBarcode('999');
+      });
+      await _settleIo(tester);
+      expect(find.text('PRODUIT INCONNU'), findsWidgets);
+      await tester.enterText(find.byKey(const ValueKey('scan_result_name')), 'Sablés de Retz');
+      await tester.enterText(find.byKey(const ValueKey('scan_result_amount')), '250');
+      await tester.tap(find.byKey(const ValueKey('scan_result_unit_g')));
+      await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '2,10');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+      await _settleIo(tester);
+
+      final saved = repository.getArticlesForProduct('999').single;
+      expect((saved.name, saved.quantity, saved.unit, saved.storeName), ('Sablés de Retz', 250.0, 'g', 'Carrefour'));
+
+      // Open Food Facts ne le connaît toujours pas : le nom donné suffit
+      await tester.runAsync(() async {
+        scanner.handleBarcode('999');
+      });
+      await _settleIo(tester);
+      expect(find.text('PRODUIT RECONNU'), findsWidgets);
+      expect(find.text('Sablés de Retz'), findsOneWidget);
+      expect(find.text('250 g'), findsOneWidget);
+      expect(find.text('Toujours 2,10 €'), findsOneWidget);
+    });
+
+    testWidgets('« Taper ou chercher » : code tapé, nouveau produit sans code, puis retrouvé par son nom',
+        (tester) async {
+      final lookedUp = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: ScanScreen(
+          repository: repository,
+          lookupBarcode: (code) async {
+            lookedUp.add(code);
+            return null;
+          },
+        ),
+      ));
+      await _settleIo(tester);
+
+      Future<void> openLookup(String query) async {
+        await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('scan_type_or_search'))));
+        await _settleIo(tester);
+        expect(find.text('Taper ou chercher'), findsWidgets);
+        await tester.enterText(find.byKey(const ValueKey('product_lookup_query')), query);
+        await tester.pump();
+      }
+
+      // Code-barres abîmé : tapé à la main, comme s'il était scanné
+      await openLookup('12345678');
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_lookup_barcode'))));
+      await _settleIo(tester);
+      expect(lookedUp, ['12345678']);
+      expect(find.text('Code-barres 12345678 : pas trouvé sur Open Food Facts'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('scan_result_skip')));
+      await _settleIo(tester);
+
+      // Pas de code-barres : « Créer « Bananes » »
+      await openLookup('Bananes');
+      expect(find.byKey(const ValueKey('product_lookup_known_0')), findsNothing);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_lookup_create'))));
+      await _settleIo(tester);
+      expect(find.text('NOUVEAU PRODUIT'), findsWidgets);
+      await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1,99');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+      await _settleIo(tester);
+
+      Future<List<ScannedItem>> bananas() async => [
+            for (final session in await repository.getAllScans())
+              for (final item in session.items)
+                if (item.name == 'Bananes') item,
+          ];
+      final first = (await tester.runAsync(bananas))!;
+      expect(first.single.barcode, isNull);
+      expect(first.single.price, 1.99);
+
+      // La fois suivante : dans « Tes produits », avec son prix
+      await openLookup('banan');
+      expect(find.text('Bananes'), findsOneWidget);
+      expect(find.text('1,99 € chez Carrefour'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_lookup_known_0'))));
+      await _settleIo(tester);
+      expect(find.text('PRODUIT RECONNU'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('scan_result_same_price')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+      await _settleIo(tester);
+      final both = (await tester.runAsync(bananas))!;
+      expect(both.map((a) => (a.price, a.storeName)), [(1.99, 'Carrefour'), (1.99, 'Carrefour')]);
+      expect(find.text('2 prix enregistrés'), findsOneWidget);
+    });
+
+    testWidgets('« Taper ou chercher » : une fiche Open Food Facts trouvée par son nom', (tester) async {
+      final searched = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: ScanScreen(
+          repository: repository,
+          lookupBarcode: (_) async => fail('pas de nouvelle recherche par code'),
+          searchProducts: (query) async {
+            searched.add(query);
+            return [_milk];
+          },
+        ),
+      ));
+      await _settleIo(tester);
+
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('scan_type_or_search'))));
+      await _settleIo(tester);
+      await tester.enterText(find.byKey(const ValueKey('product_lookup_query')), 'lait lactel');
+      await tester.pump();
+      // Déjà relevé : proposé tout de suite ; Open Food Facts seulement à la demande
+      expect(find.byKey(const ValueKey('product_lookup_known_0')), findsOneWidget);
+      expect(searched, isEmpty);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_lookup_off'))));
+      await _settleIo(tester);
+      expect(searched, ['lait lactel']);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('product_lookup_off_0'))));
+      await _settleIo(tester);
+
+      expect(find.byType(ScanResultScreen), findsOneWidget);
+      expect(find.text('Déjà vu dans 2 magasins'), findsOneWidget);
+    });
   });
 }

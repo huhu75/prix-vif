@@ -2,6 +2,7 @@
 library;
 
 export 'dashboard_stats.dart';
+export 'known_products.dart';
 export 'price_changes.dart';
 export 'product_observation.dart';
 export 'shopping_basket.dart';

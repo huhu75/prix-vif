@@ -6,26 +6,37 @@ import '../utils/unit_price.dart';
 
 /// Ouvre la recherche Open Food Facts pour remplacer la fiche associée à un produit.
 /// [search] reçoit le texte saisi (nom ou code-barres) et renvoie les candidats.
-/// Retourne le produit choisi, ou `null` si l'utilisateur annule.
+/// Retourne le produit choisi, ou `null` si l'utilisateur annule. Sans
+/// [initialQuery], rien n'est cherché avant que l'utilisateur tape un nom.
 Future<OFFProduct?> showOffMatchSheet(
   BuildContext context, {
   required String initialQuery,
   required Future<List<OFFProduct>> Function(String query) search,
+  String title = 'Corriger le produit Open Food Facts',
+  String description = 'Cherche le bon produit par son nom ou son code-barres, puis touche-le. '
+      'Tous les scans de ce produit seront rattachés à la fiche choisie ; leurs prix sont conservés.',
 }) {
   return showModalBottomSheet<OFFProduct>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppTheme.surfaceDark,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (_) => _OffMatchSheet(initialQuery: initialQuery, search: search),
+    builder: (_) => _OffMatchSheet(initialQuery: initialQuery, search: search, title: title, description: description),
   );
 }
 
 class _OffMatchSheet extends StatefulWidget {
   final String initialQuery;
   final Future<List<OFFProduct>> Function(String query) search;
+  final String title;
+  final String description;
 
-  const _OffMatchSheet({required this.initialQuery, required this.search});
+  const _OffMatchSheet({
+    required this.initialQuery,
+    required this.search,
+    required this.title,
+    required this.description,
+  });
 
   @override
   State<_OffMatchSheet> createState() => _OffMatchSheetState();
@@ -85,7 +96,7 @@ class _OffMatchSheetState extends State<_OffMatchSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Corriger le produit Open Food Facts',
+                widget.title,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: AppTheme.textPrimary,
                   fontWeight: FontWeight.w700,
@@ -93,14 +104,14 @@ class _OffMatchSheetState extends State<_OffMatchSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Cherche le bon produit par son nom ou son code-barres, puis touche-le. '
-                'Tous les scans de ce produit seront rattachés à la fiche choisie ; leurs prix sont conservés.',
+                widget.description,
                 style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('off_match_query'),
                 controller: _query,
+                autofocus: widget.initialQuery.trim().isEmpty,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _runSearch(),
                 decoration: InputDecoration(

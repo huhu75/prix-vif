@@ -18,6 +18,7 @@ import '../services/scan_repository.dart';
 import '../services/connectivity_service.dart';
 import '../services/camera_service.dart';
 import '../widgets/nav_buttons.dart';
+import '../widgets/scan/product_lookup_sheet.dart';
 import '../widgets/scan/scan_mode_selector.dart';
 import '../widgets/scan/scan_viewfinder.dart';
 import '../widgets/scan/ticket_confirmation_sheet.dart';
@@ -46,6 +47,9 @@ class ScanScreen extends StatefulWidget {
   /// Recherche Open Food Facts par code-barres (remplaçable dans les tests)
   final Future<OFFProduct?> Function(String barcode)? lookupBarcode;
 
+  /// Recherche Open Food Facts par nom (remplaçable dans les tests)
+  final Future<List<OFFProduct>> Function(String query)? searchProducts;
+
   const ScanScreen({
     super.key,
     this.repository,
@@ -53,6 +57,7 @@ class ScanScreen extends StatefulWidget {
     this.onScanSaved,
     this.requestedBarcodeMode,
     this.lookupBarcode,
+    this.searchProducts,
   });
 
   @override
@@ -222,44 +227,99 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Un code-barres lu : recherche du produit, puis Résultat du scan. Au
-  /// retour, enregistre le prix s'il a été saisi et relance la caméra.
+  /// Un code-barres lu (ou tapé) : recherche du produit sur Open Food Facts,
+  /// sinon dans les relevés du foyer (un produit nommé à un scan précédent),
+  /// puis Résultat du scan
   @visibleForTesting
-  Future<void> handleBarcode(String value) async {
+  Future<void> handleBarcode(String value) => _runScan(() async {
+        OFFProduct? product;
+        try {
+          product = await (widget.lookupBarcode ?? _offService.lookupBarcode)(value);
+        } catch (e) {
+          debugPrint('Recherche Open Food Facts impossible : $e');
+        }
+        if (product == null) {
+          final known = knownProductFor(await _allSessions(), 'bc_${value.trim()}');
+          if (known != null && known.isNamed) product = _productFromKnown(known);
+        }
+        return (barcode: value.trim(), product: product, name: null);
+      });
+
+  /// « Taper ou chercher » : code-barres tapé, produit du foyer, fiche Open
+  /// Food Facts ou nouveau produit, puis Résultat du scan comme après un scan
+  Future<void> _openLookup() async {
+    if (_isProcessingScan) return;
+    // Pas de scan derrière la feuille pendant qu'on tape
+    await _stopCamera();
+    final sessions = await _allSessions();
+    if (!mounted) return;
+    final choice = await showProductLookupSheet(
+      context,
+      known: knownProducts(sessions),
+      searchOff: widget.searchProducts ?? _offService.searchProducts,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case null:
+        if (_isBarcodeMode) await _startCamera();
+      case LookupBarcode(:final barcode):
+        await handleBarcode(barcode);
+      case LookupKnownProduct(:final product):
+        // Avec un code-barres : comme un scan (fiche Open Food Facts à jour)
+        if (product.barcode case final barcode?) {
+          await handleBarcode(barcode);
+        } else {
+          await _runScan(() async => (barcode: '', product: _productFromKnown(product), name: null));
+        }
+      case LookupOffProduct(:final product):
+        await _runScan(() async => (barcode: product.barcode.trim(), product: product, name: null));
+      case LookupNewProduct(:final name):
+        await _runScan(() async => (barcode: '', product: null, name: name));
+    }
+  }
+
+  /// Trouve le produit ([resolve]), ouvre le Résultat du scan, enregistre le
+  /// prix s'il a été saisi, puis relance la caméra pour le produit suivant
+  Future<void> _runScan(Future<({String barcode, OFFProduct? product, String? name})> Function() resolve) async {
     if (_isProcessingScan) return;
     _isProcessingScan = true;
     await _stopCamera();
     if (mounted) setState(() => _isLoadingProduct = true);
 
-    OFFProduct? product;
-    try {
-      product = await (widget.lookupBarcode ?? _offService.lookupBarcode)(value);
-    } catch (e) {
-      debugPrint('Recherche Open Food Facts impossible : $e');
-    }
-    final knownPrices = await _knownPrices(value);
-    final advise = await _buildAdvisor(value, product);
+    final target = await resolve();
+    final barcode = target.barcode;
+    final product = target.product;
+    final sessions = await _allSessions();
+    final key = barcode.isNotEmpty
+        ? 'bc_$barcode'
+        : product == null
+            ? null
+            : productKeyFor(name: product.name, brand: product.brand);
+    final knownPrices = key == null ? null : ProductStorePrices.forProduct(sessions, key);
+    final advise = await _buildAdvisor(barcode, product);
     if (!mounted) return;
     setState(() => _isLoadingProduct = false);
 
     final action = await Navigator.of(context).push<ScanResultAction>(MaterialPageRoute(
       builder: (_) => ScanResultScreen(
-        barcode: value,
+        barcode: barcode,
         product: product,
+        initialName: target.name,
+        searchProducts: widget.searchProducts ?? _offService.searchProducts,
         knownPrices: knownPrices,
         initialStore: _lastStore,
         knownStores: _knownStores,
         advise: advise,
-        onAddToList: (quantity) async {
+        onAddToList: (quantity, named) async {
           final repository = widget.repository;
           if (repository == null) return;
-          final name = product?.name ?? knownPrices?.name ?? 'Produit inconnu';
+          final name = named?.name ?? knownPrices?.name ?? 'Produit inconnu';
           await repository.addToShoppingList(
-            productId: value,
+            productId: barcode.isNotEmpty ? barcode : name,
             name: name,
-            brand: product?.brand,
-            imageUrl: product?.imageUrl,
-            barcode: value,
+            brand: _brandOf(named),
+            imageUrl: named?.imageUrl,
+            barcode: barcode.isEmpty ? null : barcode,
             quantity: quantity,
           );
           if (!mounted) return;
@@ -272,7 +332,7 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         },
       ),
     ));
-    if (action is ScanSaved) await _saveBarcodeScan(value, product, action.price, action.store);
+    if (action is ScanSaved) await _saveBarcodeScan(barcode, action.product ?? product, action.price, action.store);
 
     if (!mounted) return;
     setState(() => _isProcessingScan = false);
@@ -280,18 +340,39 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     if (_isBarcodeMode) await _startCamera();
   }
 
-  /// Derniers prix du produit [barcode] dans chaque magasin, `null` s'il n'a
-  /// jamais été relevé
-  Future<ProductStorePrices?> _knownPrices(String barcode) async {
+  /// Toutes les sessions enregistrées (vide sans dépôt ou en cas d'erreur)
+  Future<List<ScanSession>> _allSessions() async {
     final repository = widget.repository;
-    if (repository == null || barcode.trim().isEmpty) return null;
+    if (repository == null) return const [];
     try {
-      final sessions = await repository.getAllScans();
-      return ProductStorePrices.forProduct(sessions, 'bc_${barcode.trim()}');
+      return await repository.getAllScans();
     } catch (e) {
-      debugPrint('Prix connus indisponibles : $e');
-      return null;
+      debugPrint('Relevés indisponibles : $e');
+      return const [];
     }
+  }
+
+  /// Fiche d'un produit à partir des relevés du foyer (nom, marque,
+  /// contenance, photo et Nutri-Score du dernier relevé)
+  static OFFProduct _productFromKnown(KnownProduct known) => OFFProduct(
+        barcode: known.barcode ?? '',
+        name: known.name,
+        brand: known.item.brand ?? '',
+        nutriscore: known.item.nutriscore,
+        categories: known.item.categories ?? const [],
+        imageUrl: known.item.imageUrl,
+        quantity: known.quantity,
+        unit: known.unit,
+        allergens: const [],
+        nutrientLevels: const {},
+        nutriments: const {},
+        source: 'Tes relevés',
+      );
+
+  /// Marque à enregistrer : `null` quand il n'y en a pas
+  static String? _brandOf(OFFProduct? product) {
+    final brand = product?.brand.trim();
+    return brand == null || brand.isEmpty ? null : brand;
   }
 
   CategoryService? _categoryServiceInstance;
@@ -304,18 +385,18 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     final repository = widget.repository;
     if (repository == null) return null;
     try {
+      final key = productKeyFor(barcode: barcode, name: product?.name ?? barcode, brand: product?.brand);
       ProductCategory? category;
-      if (product != null) {
+      if (product != null && barcode.trim().isNotEmpty) {
         try {
           category = await _categoryService.applyFromProduct(barcode, product).timeout(const Duration(seconds: 3));
         } catch (_) {
           // Taxonomie lente ou hors-ligne : catégorie déjà connue, sinon aucune
         }
       }
-      category ??= repository.getProductCategory('bc_${barcode.trim()}');
+      category ??= repository.getProductCategory(key);
       final sessions = await repository.getAllScans();
       final categories = repository.getAllProductCategories();
-      final key = productKeyFor(barcode: barcode, name: product?.name ?? barcode, brand: product?.brand);
       return (store, price) => PriceAdvice.calculate(
             sessions: sessions,
             categories: categories,
@@ -332,18 +413,21 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Enregistre le prix saisi dans le Résultat du scan (sa propre session)
+  /// Enregistre le prix saisi dans le Résultat du scan (sa propre session).
+  /// [product] est la fiche, ou le nom et la contenance saisis ; un produit
+  /// sans code-barres prend celui de la fiche choisie, s'il y en a un.
   Future<void> _saveBarcodeScan(String barcode, OFFProduct? product, double price, String store) async {
     final now = DateTime.now();
+    if (barcode.isEmpty) barcode = product?.barcode.trim() ?? '';
     final item = ScannedItem(
       id: now.millisecondsSinceEpoch.toString(),
-      name: product?.name ?? 'Produit scanné ($barcode)',
-      brand: product?.brand ?? 'Marque inconnue',
+      name: product?.name ?? placeholderProductName(barcode),
+      brand: product == null ? 'Marque inconnue' : _brandOf(product),
       price: price,
       quantity: product?.quantity,
       unit: product?.unit,
       scanDate: now,
-      barcode: barcode,
+      barcode: barcode.isEmpty ? null : barcode,
       imageUrl: product?.imageUrl ?? 'https://via.placeholder.com/150x150/CCCCCC/000000?text=📦',
       storeName: store,
       nutriscore: product?.nutriscore,
@@ -679,18 +763,28 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                       onRetry: _cameraError != null ? _startCamera : null,
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      key: const ValueKey('scan_from_photo'),
-                      onPressed: _isProcessingScan ? null : _scanFromPhoto,
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Choisir une photo'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: Colors.black.withValues(alpha: 0.45),
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
+                    // Le code ne passe pas : le taper, chercher le produit, ou une photo
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ScanOptionButton(
+                            key: const ValueKey('scan_type_or_search'),
+                            icon: Icons.keyboard_alt_outlined,
+                            label: 'Taper ou chercher',
+                            highlighted: true,
+                            onPressed: _isProcessingScan ? null : _openLookup,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _ScanOptionButton(
+                            key: const ValueKey('scan_from_photo'),
+                            icon: Icons.photo_library_outlined,
+                            label: 'Choisir une photo',
+                            onPressed: _isProcessingScan ? null : _scanFromPhoto,
+                          ),
+                        ),
+                      ],
                     ),
                     if (_saved.isNotEmpty) ...[
                       const SizedBox(height: 10),
@@ -782,6 +876,53 @@ class _HintCard extends StatelessWidget {
             child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
           ),
           if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Réessayer')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bouton du bas du scanner (« Taper ou chercher », « Choisir une photo »)
+class _ScanOptionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool highlighted;
+  final VoidCallback? onPressed;
+
+  const _ScanOptionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.highlighted = false,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = highlighted ? AppTheme.accent : Colors.white;
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.black.withValues(alpha: 0.55),
+        side: BorderSide(color: color.withValues(alpha: highlighted ? 0.7 : 0.25)),
+        minimumSize: const Size.fromHeight(52),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
