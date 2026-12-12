@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/scan_repository.dart';
 import '../theme.dart';
+import '../utils/price_format.dart';
 import '../utils/unit_price.dart';
 
 /// Résultat de [showArticleEditDialog]
@@ -60,7 +61,7 @@ class _ArticleEditDialogState extends State<_ArticleEditDialog> {
     super.initState();
     final item = widget.item;
     _name = TextEditingController(text: item.name);
-    _price = TextEditingController(text: item.price.toStringAsFixed(2));
+    _price = TextEditingController(text: formatPriceNumber(item.price));
     _quantity = TextEditingController(text: item.quantity != null ? formatAmount(item.quantity!) : '');
     _unit = TextEditingController(text: item.unit ?? '');
     _store = TextEditingController(text: item.storeName ?? '');

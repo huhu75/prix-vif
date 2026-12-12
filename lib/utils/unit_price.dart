@@ -6,6 +6,8 @@
 // convertit une contenance (quantité + unité, au format Open Food Facts
 // ou saisi) en prix normalisé : €/kg, €/L ou €/unité.
 
+import 'price_format.dart';
+
 /// Unité de référence d'un prix normalisé
 enum PriceUnit { kilogram, liter, piece }
 
@@ -50,8 +52,8 @@ class UnitPrice {
     return UnitPrice(price / size.amount, size.unit);
   }
 
-  /// Ex. « 1.49 €/L »
-  String format() => '${value.toStringAsFixed(2)} ${unit.label}';
+  /// Ex. « 1,49 €/L »
+  String format() => '${formatPriceNumber(value)} ${unit.label}';
 
   @override
   String toString() => format();

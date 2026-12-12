@@ -39,8 +39,8 @@ void main() {
 
   group('UnitPrice', () {
     test('prix au litre et au kilo', () {
-      expect(UnitPrice.of(1.49, 1, 'L')!.format(), '1.49 €/L');
-      expect(UnitPrice.of(2.99, 500, 'g')!.format(), '5.98 €/kg');
+      expect(UnitPrice.of(1.49, 1, 'L')!.format(), '1,49 €/L');
+      expect(UnitPrice.of(2.99, 500, 'g')!.format(), '5,98 €/kg');
       expect(UnitPrice.of(5.34, 6, 'x 1.5L')!.value, closeTo(0.593, 0.001));
       expect(UnitPrice.of(1.0, null, null), isNull);
     });

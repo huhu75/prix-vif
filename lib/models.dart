@@ -1,3 +1,4 @@
+import 'utils/price_format.dart';
 import 'utils/unit_price.dart';
 
 // Modele pour un article scanne
@@ -84,7 +85,7 @@ class ScannedItem {
     ),
   ];
 
-  String get formattedPrice => '${price.toStringAsFixed(2)} ${currency ?? '€'}';
+  String get formattedPrice => '${formatPriceNumber(price)} ${currency ?? '€'}';
   String get formattedQuantity =>
       quantity != null ? '${formatAmount(quantity!)} ${unit ?? ''}'.trim() : (unit ?? '');
 

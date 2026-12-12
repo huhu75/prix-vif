@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../models.dart';
+import '../utils/price_format.dart';
 
 // 💳 Carte d'article scanné - Design épuré français
 class PriceCard extends StatelessWidget {
@@ -166,7 +167,7 @@ class PriceCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        item.price.toStringAsFixed(2),
+                        formatPriceNumber(item.price),
                         style: theme.textTheme.displaySmall?.copyWith(
                           color: AppTheme.primary,
                           fontWeight: FontWeight.w700,

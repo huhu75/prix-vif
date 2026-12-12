@@ -228,7 +228,7 @@ void main() {
 
       final lidl = repository.getArticlesForProduct('cafe_123').where((a) => a.storeName == 'Lidl').toList();
       expect(lidl.single.price, 3.20);
-      expect(find.text('Prix ajouté : 3.20 € chez Lidl'), findsOneWidget);
+      expect(find.text('Prix ajouté : 3,20 € chez Lidl'), findsOneWidget);
       expect(find.byKey(const ValueKey('store_card_Lidl')), findsOneWidget);
     });
   });

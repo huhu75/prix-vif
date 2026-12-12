@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
 import '../theme.dart';
-
-String _euros(double value) => '${value.toStringAsFixed(2)} €';
+import '../utils/price_format.dart';
 
 /// Carte « Bon prix ici » / « Trop cher ici » / « Pas encore de comparaison »,
 /// avec l'équivalent moins cher de la catégorie s'il y en a un.
@@ -87,14 +86,14 @@ class PriceAdviceCard extends StatelessWidget {
     final others = advice.otherStoreCount;
     switch (advice.verdict) {
       case AdviceVerdict.discouraged:
-        return '${_euros(cheaper!.price)} chez ${cheaper.storeName}, soit ${_euros(advice.savingElsewhere!)} de moins'
-            '${advice.priceIsLastKnown ? ' (dernier prix relevé ici : ${_euros(advice.price!)})' : ''}.';
+        return '${formatEuros(cheaper!.price)} chez ${cheaper.storeName}, soit ${formatEuros(advice.savingElsewhere!)} de moins'
+            '${advice.priceIsLastKnown ? ' (dernier prix relevé ici : ${formatEuros(advice.price!)})' : ''}.';
       case AdviceVerdict.recommended:
         return 'Aucun autre magasin ne le vend moins cher '
             '(vu dans $others autre${others > 1 ? 's' : ''} magasin${others > 1 ? 's' : ''}'
-            '${best != null && best.price > (advice.price ?? 0) + 0.009 ? ', au mieux ${_euros(best.price)} chez ${best.storeName}' : ''}).';
+            '${best != null && best.price > (advice.price ?? 0) + 0.009 ? ', au mieux ${formatEuros(best.price)} chez ${best.storeName}' : ''}).';
       case AdviceVerdict.unknown:
-        if (best != null) return 'Vu à ${_euros(best.price)} chez ${best.storeName}. Saisis le prix pour comparer.';
+        if (best != null) return 'Vu à ${formatEuros(best.price)} chez ${best.storeName}. Saisis le prix pour comparer.';
         return 'Pas encore vu dans un autre magasin : scanne-le ailleurs pour comparer.';
     }
   }

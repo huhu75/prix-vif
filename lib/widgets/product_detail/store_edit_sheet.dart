@@ -2,8 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
-
-String _euros(double value) => '${value.toStringAsFixed(2)} €';
+import '../../utils/price_format.dart';
 
 double? _parsePrice(String text) {
   final value = double.tryParse(text.trim().replaceAll(',', '.'));
@@ -173,7 +172,7 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
                     ),
                   ),
                   Text(
-                    _euros(widget.lastPrice),
+                    formatEuros(widget.lastPrice),
                     style: theme.textTheme.titleLarge?.copyWith(color: AppTheme.primary, fontWeight: FontWeight.w800),
                   ),
                 ],
@@ -268,7 +267,7 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
                 leading: const Icon(Icons.edit_outlined, color: AppTheme.accent),
                 title: const Text('Corriger le dernier prix', style: TextStyle(color: AppTheme.textPrimary)),
                 subtitle: Text(
-                  '${_euros(widget.lastPrice)} chez ${widget.storeName}',
+                  '${formatEuros(widget.lastPrice)} chez ${widget.storeName}',
                   style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                 ),
                 onTap: () => Navigator.of(context).pop(const StoreLastPriceEdit()),

@@ -11,6 +11,7 @@ import '../models/product_category.dart';
 import '../analytics/analytics.dart';
 import '../services/category_service.dart';
 import '../utils/image_utils.dart';
+import '../utils/price_format.dart';
 import '../services/open_food_facts_service.dart';
 import '../services/mistral_service.dart';
 import '../services/scan_repository.dart';
@@ -386,7 +387,7 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     await widget.repository?.deleteArticle(item.id);
     await widget.onScanSaved?.call();
     messenger.showSnackBar(SnackBar(
-      content: Text('« ${item.name} » retiré (${item.price.toStringAsFixed(2)} €)'),
+      content: Text('« ${item.name} » retiré (${formatEuros(item.price)})'),
       duration: const Duration(seconds: 2),
     ));
   }

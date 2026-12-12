@@ -73,7 +73,7 @@ void main() {
     expect(imported.every((i) => i.storeName == 'Leclerc'), isTrue);
     final water = imported.first;
     expect((water.quantity, water.unit), (6.0, 'x 1.5 L'));
-    expect(water.unitPrice!.format(), '0.59 €/L');
+    expect(water.unitPrice!.format(), '0,59 €/L');
   });
 
   testWidgets('confirmation du ticket sans magasin : il faut le choisir avant d\'importer', (tester) async {

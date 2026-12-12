@@ -70,7 +70,7 @@ void main() {
     expect(find.text('Déjà vu dans 3 magasins'), findsOneWidget);
     expect(find.text('1 L'), findsOneWidget);
     // Comparatif tout de suite, sans rien saisir : Monoprix est le plus cher
-    expect(find.text('Le plus cher ici : 0.40 € de moins chez Lidl.'), findsOneWidget);
+    expect(find.text('Le plus cher ici : 0,40 € de moins chez Lidl.'), findsOneWidget);
     expect(find.text('chez Monoprix'), findsOneWidget);
 
     // Pas de prix : Enregistrer ne fait rien
@@ -81,7 +81,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '0,89');
     await tester.pump();
     expect(find.text('Tu es au bon endroit : c\'est ici le moins cher.'), findsOneWidget);
-    expect(find.text('0.89 €/L'), findsOneWidget);
+    expect(find.text('0,89 €/L'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('scan_result_save')));
     await _settle(tester);

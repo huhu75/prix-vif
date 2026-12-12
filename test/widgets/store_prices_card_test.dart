@@ -92,9 +92,9 @@ void main() {
 
       expect(find.text('Où l\'acheter ? 3 magasins comparés'), findsOneWidget);
       expect(find.textContaining('Le moins cher · vas-y'), findsOneWidget);
-      expect(find.textContaining('À éviter · +0.40 €'), findsOneWidget);
+      expect(find.textContaining('À éviter · +0,40 €'), findsOneWidget);
       expect(find.text('ici'), findsOneWidget);
-      expect(find.text('0.14 € de plus ici que chez Lidl.'), findsOneWidget);
+      expect(find.text('0,14 € de plus ici que chez Lidl.'), findsOneWidget);
     });
 
     testWidgets('dans le magasin le moins cher', (tester) async {

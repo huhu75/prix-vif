@@ -4,6 +4,7 @@ import '../../theme.dart';
 import '../../models.dart';
 import '../../services/open_food_facts_service.dart';
 import '../../utils/unit_price.dart';
+import '../../utils/price_format.dart';
 import '../magic_button.dart';
 import '../price_card.dart';
 import 'store_picker_sheet.dart';
@@ -501,7 +502,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    '${(item.price * item.quantity).toStringAsFixed(2)} €',
+                                    formatEuros(item.price * item.quantity),
                                     style: const TextStyle(
                                       color: AppTheme.primary,
                                       fontWeight: FontWeight.bold,
@@ -509,7 +510,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
                                     ),
                                   ),
                                   Text(
-                                    '${item.quantity.toInt()} x ${item.price.toStringAsFixed(2)} €',
+                                    '${item.quantity.toInt()} x ${formatEuros(item.price)}',
                                     style: const TextStyle(
                                       color: AppTheme.textMuted,
                                       fontSize: 11,
@@ -529,7 +530,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
           
           // Bouton d'importation
           MagicButton(
-            text: 'IMPORTER $_selectedCount ARTICLES (${_totalAmount.toStringAsFixed(2)} €)',
+            text: 'IMPORTER $_selectedCount ARTICLES (${formatEuros(_totalAmount)})',
             onPressed: _selectedCount == 0 || _store == null
                 ? null 
                 : () {

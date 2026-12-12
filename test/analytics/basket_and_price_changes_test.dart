@@ -169,14 +169,14 @@ void main() {
 
       expect(find.text('Où faire mes courses ?'), findsOneWidget);
       expect(find.text('le moins cher'), findsOneWidget);
-      expect(find.text('+0.50 €  (+7 %)'), findsOneWidget);
+      expect(find.text('+0,50 €  (+7 %)'), findsOneWidget);
       expect(find.text('Sur 3 produits relevés aussi chez Leclerc'), findsOneWidget);
       expect(
-        find.text('Chez Leclerc, tu paies 0.50 € de moins que chez Carrefour pour les 3 mêmes produits.'),
+        find.text('Chez Leclerc, tu paies 0,50 € de moins que chez Carrefour pour les 3 mêmes produits.'),
         findsOneWidget,
       );
       expect(
-        find.text('En achetant chaque produit là où il est le moins cher, tu économiserais encore 0.20 € par rapport à Leclerc.'),
+        find.text('En achetant chaque produit là où il est le moins cher, tu économiserais encore 0,20 € par rapport à Leclerc.'),
         findsOneWidget,
       );
       expect(find.text('Seuls les prix réellement relevés comptent : aucun prix n\'est estimé.'), findsOneWidget);

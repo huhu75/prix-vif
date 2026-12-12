@@ -8,6 +8,14 @@
 
 ## 📋 Historique des versions
 
+### v2.5.1 — 2026-12-12 — Ménage : prix à la française, tutoiement, code mort
+
+- **Modifié** : tous les prix s'affichent avec une **virgule** (« 1,20 € », « 1,49 €/L », « +0,20 € ») : fiche produit, scanner, Résultat du scan, comparatif des magasins, ticket, Ma liste, Produits, historique, graphique d'évolution. Un seul formateur, `lib/utils/price_format.dart` (`formatEuros`, `formatSignedEuros`, `formatPriceNumber`), remplace les 5 copies locales ; le champ prix de la correction d'un article s'ouvre aussi avec une virgule (la saisie accepte toujours le point)
+- **Modifié** : les derniers textes au vouvoiement passent au **tutoiement**, comme le reste de l'app (ticket, historique vide, suppression, clé Mistral, aide caméra, « Touche un scan pour… »)
+- **Supprimé** : code mort depuis la navigation v2 : `product_type_utils.dart` et `ScanRepository.getUniqueProducts()`, avec leurs tests
+- **Ajouté** : test de bout en bout de la catégorie choisie à la main (`category_manual_test.dart`) : elle est lue partout (accueil, puce Catégories, fiche produit) et n'est jamais remplacée par celle d'Open Food Facts
+- **Modifié** : le *Statut* en bas du README décrit l'app actuelle (il citait encore le scanner en deux étapes et l'accueil à 3 actions)
+
 ### v2.5.0 — 2026-11-29 — Ma liste : vraie liste de courses
 
 - **Ajouté** : **« + Ma liste »** sur la fiche produit (puce dans l'en-tête) et sur le Résultat du scan, avec une **quantité** choisie dans une feuille (stepper − / + ou saisie). Stockage Hive (`shopping_list`, clé = clé produit)
@@ -567,7 +575,7 @@ prix_vif/
 │   │   ├── image_utils.dart          # Utilitaires compression d'image
 │   │   ├── unit_price.dart           # Contenance → prix au kg / L / unité
 │   │   ├── product_search.dart       # Recherche tolérante (accents, début de mot, faute de frappe)
-│   │   └── product_type_utils.dart   # Type de produit issu des catégories Open Food Facts
+│   │   └── price_format.dart         # Prix à la française (« 1,20 € », « +0,20 € »)
 │   │
 │   ├── screens/
 │   │   ├── home_screen.dart          # Accueil : recherche, deux scans, panier, derniers scans, hausses
@@ -743,7 +751,7 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 29 Novembre 2026 (v2.5.0 — voir Historique des versions)*
+*Dernière mise à jour : 12 Décembre 2026 (v2.5.1 — voir Historique des versions)*
 *Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
 *Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
-*Statut : ✅ Fiche produit sur une seule page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas), onglet Produits en une seule liste (puces Tous / En hausse / En baisse / Catégories, recherche en bas), scanner plein écran en un tap avec Résultat du scan (comparatif, magasin pré-rempli, enregistrement et annulation), nouvelle navigation (Accueil avec recherche fixée en haut, Produits, Ma liste, Profil et bouton Scanner central), recherche de produit tolérante aux accents et fautes de frappe, comparatif des magasins au scan d'un produit connu (où aller, où éviter), magasin modifiable depuis la fiche produit (ce produit ou partout) et ajout d'un prix sans scanner, tableau de bord centré sur le prix des produits (Produits, Magasins, Évolution), scanner en deux étapes (magasin puis SCANNER), page d'accueil (3 actions) et boutons Retour / Accueil, recherche par nom fiable (OFF saturé géré), articles de ticket abrégés retrouvés, clé Mistral via `.env` local, fallback OPF/OBF, correction prix/magasin, comparaisons au kg / L, données corrigeables et export CSV*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (comparatif où aller / où éviter, magasin pré-rempli, enregistrement et annulation) ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, comparaisons au kg / L, données corrigeables et export CSV*

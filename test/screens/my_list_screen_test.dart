@@ -87,7 +87,7 @@ void main() {
     expect(find.byKey(const ValueKey('list_item_bc_lait')), findsOneWidget);
     expect(find.byKey(const ValueKey('list_qty_bc_lait')), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
-    expect(find.textContaining('moins cher : 0.99 € chez Leclerc'), findsOneWidget);
+    expect(find.textContaining('moins cher : 0,99 € chez Leclerc'), findsOneWidget);
 
     // Quantité + : 2 → 3 dans le dépôt
     await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('list_qty_plus_bc_lait'))));
@@ -111,10 +111,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: MyListScreen(sessions: _sessions(), onProductTap: onProductTap, repository: repository)));
     await _settle(tester);
 
-    // Leclerc couvre 3 produits, total 5.99 ; panaché 5.89 → économie 0.10 €
+    // Leclerc couvre 3 produits, total 5.99 ; panaché 5.89 → économie 0,10 €
     expect(find.byKey(const ValueKey('list_single_total')), findsOneWidget);
-    expect(find.textContaining('Tout acheter chez Leclerc : 5.99 €'), findsOneWidget);
+    expect(find.textContaining('Tout acheter chez Leclerc : 5,99 €'), findsOneWidget);
     expect(find.byKey(const ValueKey('list_optimal_total')), findsOneWidget);
-    expect(find.textContaining('tu économises 0.10 €'), findsOneWidget);
+    expect(find.textContaining('tu économises 0,10 €'), findsOneWidget);
   });
 }

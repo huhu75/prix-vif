@@ -136,7 +136,7 @@ class TicketScanZone extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               canCapture
-                  ? 'Prenez une photo de votre ticket pour extraire les prix des articles.'
+                  ? 'Prends une photo de ton ticket pour extraire les prix des articles.'
                   : 'Choisis d\'abord ton magasin : le ticket sera enregistré pour ce magasin.',
               key: ValueKey(canCapture ? 'ticket_ready' : 'ticket_no_store'),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
