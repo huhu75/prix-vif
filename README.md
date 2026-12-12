@@ -8,6 +8,26 @@
 
 ## 📋 Historique des versions
 
+### v2.6.0 — 2026-12-12 — En rayon : le verdict tout de suite
+
+- **Ajouté** : sur le Résultat du scan, **le verdict en une phrase, en gros, tout en haut** : « Bon prix ici » (vert), « 0,14 € moins cher chez Leclerc » (orange, ou rouge si c'est ici le plus cher), « Pas encore comparé », « Le moins cher : Lidl à 0,95 € » quand ton prix d'ici n'est pas encore connu. Il se recalcule dès que tu tapes un prix (`ScanVerdict`, `lib/analytics/scan_verdict.dart` ; `ScanVerdictCard`, `lib/widgets/scan/scan_verdict_card.dart`)
+- **Ajouté** : sous le verdict, **l'évolution ici** du prix tapé par rapport au dernier relevé dans le même magasin : « +0,20 € (+8 %) depuis le 12/11 ici » (rouge), « −0,19 € (−17 %) … » (vert), « Même prix que le 21/11 ici »
+- **Ajouté** : bouton **« Toujours 1,49 € · relevé il y a 2 j »** en bas, au-dessus d'Enregistrer : un prix qui n'a pas bougé se confirme d'un tap, sans clavier
+- **Ajouté** : **garde-fou** à l'enregistrement : un prix qui s'écarte de plus de 30 % du dernier relevé ici (sinon du plus récent ailleurs) demande confirmation (« 14,90 € ? Dernier relevé : 1,49 € chez Carrefour, il y a 2 j. » → **Corriger** / **Oui, 14,90 €**)
+- **Ajouté** : **âge des prix en clair** dans le comparatif (« relevé il y a 5 j », « il y a 3 sem. », « il y a 4 mois ») au lieu d'une date (`formatAge`, `lib/utils/dates.dart`)
+- **Ajouté** : **prix ancien** : un prix de plus de 60 jours est grisé, marqué « Prix ancien, à vérifier » et placé en fin de comparatif ; il ne désigne plus le moins cher ni le magasin à éviter. S'il était moins cher, le verdict le signale (« Moins cher chez Leclerc il y a 4 mois · 1,19 € : prix ancien, à vérifier »)
+- **Modifié** : le calcul des lignes du comparatif quitte le widget pour `lib/analytics/store_price_rows.dart` (`buildStorePriceRows`, rôle `stale`) ; `StorePricesCard` reçoit `showVerdict` (le Résultat du scan n'y répète pas la phrase de conclusion) et ne compte dans son titre que les magasins aux prix récents
+- **Modifié** : le nom du magasin choisi au Résultat du scan s'affiche en entier (« chez Carrefour »)
+- **Ajouté** : `test/flutter_test_config.dart` fige la date du jour à 1/12/2026 pour que l'âge des prix ne dépende pas du jour où les tests tournent ; tests `test/analytics/scan_verdict_test.dart` (verdicts, évolution, garde-fou, `formatAge`), prix anciens dans `store_prices_card_test.dart`, « Toujours » et garde-fou dans `scan_result_screen_test.dart`
+- **Ajouté** : le plan d'action v2.6 → v2.13 est noté à la fin de `CLAUDE.md`, avec l'architecture à jour
+
+### v2.5.2 — 2026-12-12 — Un seul fichier d'instructions pour tous les assistants IA
+
+- **Supprimé** : `AGENT.MD`. Ce qui servait encore (flux de scan, stockage Hive, règles de calcul, Open Food Facts et Mistral, navigation, décisions, points ouverts) est condensé dans la nouvelle section « 🏗️ Architecture technique » de `CLAUDE.md` ; les plans d'implémentation déjà réalisés et les descriptions d'écrans disparus ne sont pas repris
+- **Ajouté** : Règle 3 de `CLAUDE.md` : toute branche ouverte par un assistant IA commence par son préfixe (`claude/`, `vibe/`, `gemini/`)
+- **Ajouté** : `AGENTS.md`, lien symbolique vers `CLAUDE.md`, lu par Mistral Vibe, et `.gemini/settings.json` qui fait lire `CLAUDE.md` à Gemini CLI : les trois assistants suivent les mêmes règles depuis un seul fichier
+- **Modifié** : Règle 2 de `CLAUDE.md` (la documentation technique est dans `CLAUDE.md`) et sa checklist de commit ; renvois du README vers `AGENT.MD` remplacés
+
 ### v2.5.1 — 2026-12-12 — Ménage : prix à la française, tutoiement, code mort
 
 - **Modifié** : tous les prix s'affichent avec une **virgule** (« 1,20 € », « 1,49 €/L », « +0,20 € ») : fiche produit, scanner, Résultat du scan, comparatif des magasins, ticket, Ma liste, Produits, historique, graphique d'évolution. Un seul formateur, `lib/utils/price_format.dart` (`formatEuros`, `formatSignedEuros`, `formatPriceNumber`), remplace les 5 copies locales ; le champ prix de la correction d'un article s'ouvre aussi avec une virgule (la saisie accepte toujours le point)
@@ -403,7 +423,7 @@
 - **Un seul tap** : le bouton Scanner ouvre le scanner plein écran et la caméra s'allume tout de suite, sans rien choisir avant
 - Viseur néon avec ligne de balayage, flash, **Choisir une photo** (code-barres lu sur une photo de la galerie)
 - **Bascule Code-barres / Ticket** en haut de l'écran
-- **Résultat du scan** : le produit, le comparatif des magasins dès le scan (le moins cher en vert, le plus cher en rouge, ton magasin repéré « ici »), puis le prix avec le magasin déjà rempli (le dernier utilisé, modifiable d'un tap) et **Enregistrer le prix**, qui ramène à la caméra pour le produit suivant
+- **Résultat du scan** : tout en haut, **le verdict en une phrase** (« Bon prix ici », « 0,14 € moins cher chez Leclerc ») et l'évolution du prix ici ; puis le produit, le comparatif des magasins (le moins cher en vert, le plus cher en rouge, ton magasin repéré « ici », l'âge de chaque prix, les prix de plus de 60 jours grisés « à vérifier »), le prix avec le magasin déjà rempli (le dernier utilisé, modifiable d'un tap). En bas : **Toujours 1,49 €** (même prix que la dernière fois, sans clavier) et **Enregistrer le prix**, qui ramène à la caméra pour le produit suivant ; un prix très différent du dernier relevé (plus de 30 %) demande confirmation
 - **Bandeau « N prix enregistrés · Annuler le dernier »** en bas du scanner
 - **Magasins mémorisés** : le dernier magasin utilisé est pré-rempli à l'enregistrement ; un nouveau magasin rejoint la liste
 - **Capture photo** : Photographier un ticket de caisse via la galerie ou la caméra
@@ -415,7 +435,7 @@
 - **Puces** : **Tous**, **En hausse** et **En baisse** (prix avant / après dans le même magasin, et le magasin moins cher pour une hausse), **Catégories** (toutes les marques, du moins cher au plus cher au kg / L)
 - **Recherche en bas de l'écran**, sous le pouce : nom, marque, catégorie, magasin ou code-barres, sans souci d'accents ni de faute de frappe
 - **Fiche produit** (en touchant un produit), sur une seule page : le produit, où l'acheter (le moins cher en vert, à éviter en rouge), l'évolution du prix, le moins cher dans la catégorie, les infos Open Food Facts repliables. Toucher un magasin permet de le changer (pour ce produit ou partout), de corriger son dernier prix ou de le retirer. En bas : **Ajouter un prix** sans scanner, et **Modifier** (corriger un prix, magasin, catégorie, Pas le bon produit ?, Supprimer)
-- **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1.49 €/L`)
+- **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1,49 €/L`)
 
 ### 🛒 Ma liste
 - **Liste de courses** (v2.5.0) : « + Ma liste » sur la fiche produit et au scan, avec quantité. La synthèse : meilleur magasin unique (total), une barre par magasin avec l'écart, le **panier panaché** (chaque produit là où il est le moins cher) avec l'économie, les produits sans prix connu. Chaque produit : photo, moins cher connu, quantité − / +, suppression ; un tap ouvre la fiche
@@ -575,12 +595,13 @@ prix_vif/
 │   │   ├── image_utils.dart          # Utilitaires compression d'image
 │   │   ├── unit_price.dart           # Contenance → prix au kg / L / unité
 │   │   ├── product_search.dart       # Recherche tolérante (accents, début de mot, faute de frappe)
-│   │   └── price_format.dart         # Prix à la française (« 1,20 € », « +0,20 € »)
+│   │   ├── price_format.dart         # Prix à la française (« 1,20 € », « +0,20 € »)
+│   │   └── dates.dart                # Âge d'un prix (« il y a 5 j »), date du jour figée dans les tests
 │   │
 │   ├── screens/
 │   │   ├── home_screen.dart          # Accueil : recherche, deux scans, panier, derniers scans, hausses
 │   │   ├── scan_screen.dart          # Scanner plein écran : caméra, code-barres, ticket, hors-ligne, prix enregistrés
-│   │   ├── scan_result_screen.dart   # Résultat du scan : produit, comparatif, prix et magasin pré-rempli
+│   │   ├── scan_result_screen.dart   # Résultat du scan : verdict, produit, comparatif, prix (« Toujours X € », garde-fou) et magasin pré-rempli
 │   │   ├── products_screen.dart      # Onglet Produits : liste unique, puces, recherche en bas
 │   │   ├── my_list_screen.dart       # Onglet Ma liste : liste de courses + synthèse, ou panier habituel si vide
 │   │   ├── profile_screen.dart       # Onglet Profil : relevés, historique, magasins, export, réglages
@@ -602,11 +623,13 @@ prix_vif/
 │       ├── category_group_card.dart  # Une catégorie : toutes les marques au kg / L (onglet Produits)
 │       ├── dashboard/                 # Contenu de l'onglet Ma liste (magasins, panier) et briques communes
 │       ├── product_detail/            # Sections de la fiche produit (évolution, catégorie, infos) et feuille d'un magasin
-│       └── scan/                      # Composants du scanner (viseur, bascule code-barres / ticket, choix du magasin, zone ticket, confirmation, clé Mistral)
+│       └── scan/                      # Composants du scanner (viseur, bascule code-barres / ticket, choix du magasin, zone ticket, confirmation, clé Mistral, carte du verdict)
 │
 ├── test/                           # Tests unitaires et widgets (modèles, dépôt Hive, écrans)
 ├── pubspec.yaml                    # Dépendances Flutter
-├── AGENT.md                        # Documentation technique
+├── CLAUDE.md                       # Règles et architecture technique (seul fichier d'instructions des assistants IA)
+├── AGENTS.md                       # Lien vers CLAUDE.md (lu par Mistral Vibe)
+├── .gemini/settings.json           # Fait lire CLAUDE.md à Gemini CLI
 └── README.md                       # Cette documentation
 ```
 
@@ -650,8 +673,8 @@ prix_vif/
 1. Lancez l'application sur votre appareil Android/iOS : elle s'ouvre sur l'**accueil**
 2. Touchez le bouton **Scanner** au centre de la barre du bas
 3. La caméra s'allume tout de suite (autorisez l'accès la première fois) : pointez-la vers un code-barres
-4. **Résultat du scan** : la fiche du produit (Open Food Facts) et, s'il a déjà été relevé, où il est le moins cher et où il est à éviter
-5. Pour garder le prix : tapez-le, vérifiez le magasin (le dernier utilisé est déjà rempli) et touchez **Enregistrer le prix**
+4. **Résultat du scan** : en haut, le verdict (« Bon prix ici » ou « 0,14 € moins cher chez Leclerc ») ; puis la fiche du produit (Open Food Facts) et, s'il a déjà été relevé, où il est le moins cher et où il est à éviter
+5. Pour garder le prix : tapez-le (ou touchez **Toujours 1,49 €** s'il n'a pas changé), vérifiez le magasin (le dernier utilisé est déjà rempli) et touchez **Enregistrer le prix**
 6. La caméra repart pour le produit suivant ; **Annuler le dernier** retire le dernier prix enregistré
 
 ### 📸 Capturer un ticket de caisse
@@ -706,13 +729,12 @@ Toutes les fonctionnalités principales sont désormais opérationnelles :
 
 ## 🚀 Évolution Possible
 
-**En cours** : refonte de la navigation en 5 étapes (étape 1 faite). Le plan détaillé, les décisions et les points ouverts sont dans `AGENT.MD`, section « Plan de la navigation v2 ».
+La refonte de la navigation en 5 étapes est terminée (v2.0.0 → v2.5.0). La suite est planifiée de v2.6 à v2.13 (en rayon jamais bloqué, comparer au kg / L et page Catégorie, équivalents mieux notés, Ma liste en magasin, ticket qui apprend, Annuler, inflation du panier) : voir la fin de `CLAUDE.md`. Les décisions prises et les points ouverts sont dans sa section « Architecture technique ».
 
 Pour aller plus loin :
 - [ ] Synchronisation cloud (Firebase/Back4App) pour sauvegarder l'historique
 - [ ] Export PDF des sessions de scan
 - [ ] Alertes sur produits peu sains (basé sur Nutri-Score)
-- [ ] Intégration avec des listes de courses (prévue à l'étape 5 de la navigation v2)
 - [ ] Partage de sessions entre utilisateurs
 
 ---
@@ -751,7 +773,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 12 Décembre 2026 (v2.5.1 — voir Historique des versions)*
-*Documentation technique : Voir AGENT.MD pour les détails d'implémentation*
-*Règles IA : Voir CLAUDE.md (le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (comparatif où aller / où éviter, magasin pré-rempli, enregistrement et annulation) ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, comparaisons au kg / L, données corrigeables et export CSV*
+*Dernière mise à jour : 12 Décembre 2026 (v2.6.0 — voir Historique des versions)*
+*Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, comparaisons au kg / L, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*

@@ -3,86 +3,13 @@ import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
 import '../theme.dart';
+import '../utils/dates.dart';
 import '../utils/price_format.dart';
-
-/// Place d'un magasin dans le comparatif
-enum StorePriceRole {
-  /// Le moins cher (à égalité éventuellement) : y aller
-  best,
-
-  /// Le plus cher, avec un vrai écart : à éviter
-  avoid,
-
-  /// Entre les deux
-  other,
-
-  /// Un seul magasin connu : rien à comparer
-  alone,
-}
-
-/// Une ligne du comparatif : un magasin, son prix et sa place
-class StorePriceRow {
-  final String storeName;
-  final double price;
-
-  /// Date du dernier relevé, `null` pour le prix en cours de saisie
-  final DateTime? date;
-
-  /// Magasin où l'utilisateur se trouve (celui choisi dans le scanner)
-  final bool isCurrentStore;
-
-  /// Écart avec le moins cher (0 pour le moins cher)
-  final double diff;
-  final StorePriceRole role;
-
-  const StorePriceRow({
-    required this.storeName,
-    required this.price,
-    required this.date,
-    required this.isCurrentStore,
-    required this.diff,
-    required this.role,
-  });
-
-  bool get isTyped => date == null;
-}
-
-/// Lignes du comparatif, du moins cher au plus cher : le dernier prix de
-/// chaque magasin, celui de [currentStore] remplacé par [typedPrice] s'il est saisi.
-List<StorePriceRow> buildStorePriceRows(ProductStorePrices prices, {String? currentStore, double? typedPrice}) {
-  final entries = <({String store, double price, DateTime? date})>[
-    for (final p in prices.storePrices)
-      if (!(typedPrice != null && p.storeName == currentStore)) (store: p.storeName, price: p.price, date: p.date),
-    if (typedPrice != null && currentStore != null) (store: currentStore, price: typedPrice, date: null),
-  ]..sort((a, b) => a.price.compareTo(b.price));
-  if (entries.isEmpty) return const [];
-
-  final cheapest = entries.first.price;
-  final highest = entries.last.price;
-  final compared = entries.length >= 2 && highest - cheapest > 0.009;
-
-  return [
-    for (final e in entries)
-      StorePriceRow(
-        storeName: e.store,
-        price: e.price,
-        date: e.date,
-        isCurrentStore: e.store == currentStore,
-        diff: e.price - cheapest,
-        role: entries.length == 1
-            ? StorePriceRole.alone
-            : !compared || e.price - cheapest <= 0.009
-                ? StorePriceRole.best
-                : highest - e.price <= 0.009
-                    ? StorePriceRole.avoid
-                    : StorePriceRole.other,
-      ),
-  ];
-}
 
 /// Carte « Où l'acheter ? » d'un produit déjà vu : chaque magasin avec son
 /// prix, le moins cher en vert (y aller), le plus cher en rouge (à éviter),
-/// et le magasin où l'on se trouve repéré « ici ».
+/// le magasin où l'on se trouve repéré « ici » et les prix anciens grisés
+/// (à vérifier).
 class StorePricesCard extends StatelessWidget {
   final ProductStorePrices prices;
 
@@ -96,14 +23,25 @@ class StorePricesCard extends StatelessWidget {
   /// sans lui, les lignes ne réagissent pas
   final void Function(String store)? onStoreTap;
 
-  const StorePricesCard({super.key, required this.prices, this.currentStore, this.typedPrice, this.onStoreTap});
+  /// Phrase de conclusion sous les magasins (le Résultat du scan l'affiche
+  /// en gros au-dessus et la masque ici)
+  final bool showVerdict;
+
+  const StorePricesCard({
+    super.key,
+    required this.prices,
+    this.currentStore,
+    this.typedPrice,
+    this.onStoreTap,
+    this.showVerdict = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rows = buildStorePriceRows(prices, currentStore: currentStore, typedPrice: typedPrice);
     if (rows.isEmpty) return const SizedBox.shrink();
-    final storeCount = rows.length;
+    final comparedCount = rows.where((r) => !r.isStale).length;
 
     return Container(
       key: const ValueKey('store_prices_card'),
@@ -122,7 +60,9 @@ class StorePricesCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  storeCount == 1 ? 'Déjà vu dans 1 magasin' : 'Où l\'acheter ? $storeCount magasins comparés',
+                  comparedCount >= 2
+                      ? 'Où l\'acheter ? $comparedCount magasins comparés'
+                      : 'Déjà vu dans ${rows.length} magasin${rows.length > 1 ? 's' : ''}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: AppTheme.textPrimary,
                     fontWeight: FontWeight.w800,
@@ -134,8 +74,10 @@ class StorePricesCard extends StatelessWidget {
           const SizedBox(height: 8),
           for (final row in rows)
             _StorePriceRowTile(row: row, onTap: onStoreTap == null ? null : () => onStoreTap!(row.storeName)),
-          const SizedBox(height: 6),
-          _verdict(theme, rows),
+          if (showVerdict) ...[
+            const SizedBox(height: 6),
+            _verdict(theme, rows),
+          ],
         ],
       ),
     );
@@ -143,29 +85,36 @@ class StorePricesCard extends StatelessWidget {
 
   /// Conclusion pour le magasin où l'on se trouve
   Widget _verdict(ThemeData theme, List<StorePriceRow> rows) {
-    final best = rows.first;
-    final here = rows.where((r) => r.isCurrentStore).firstOrNull;
+    final fresh = rows.where((r) => !r.isStale).toList();
+    final best = fresh.firstOrNull;
+    final hereRow = rows.where((r) => r.isCurrentStore).firstOrNull;
+    // Un prix ancien ici ne compte pas : comme s'il n'y en avait pas
+    final here = hereRow == null || hereRow.isStale ? null : hereRow;
     final (Color color, String text) = switch (here?.role) {
-      null when rows.length == 1 => (
+      null when best == null => (AppTheme.textSecondary, 'Prix anciens : à revérifier en magasin.'),
+      null when fresh.length == 1 => (
           AppTheme.textSecondary,
           currentStore == null
               ? 'Scanne-le dans un autre magasin pour comparer.'
-              : 'Saisis le prix chez $currentStore pour comparer avec ${best.storeName}.',
+              : 'Saisis le prix chez $currentStore pour comparer avec ${best!.storeName}.',
         ),
       null => (
           AppTheme.textSecondary,
-          'Le moins cher : ${best.storeName} à ${formatEuros(best.price)}'
+          'Le moins cher : ${best!.storeName} à ${formatEuros(best.price)}'
               '${currentStore == null ? '' : '. Saisis le prix chez $currentStore pour comparer.'}',
         ),
-      StorePriceRole.alone => (AppTheme.textSecondary, 'Scanne-le dans un autre magasin pour comparer.'),
+      StorePriceRole.alone || StorePriceRole.stale => (
+          AppTheme.textSecondary,
+          'Scanne-le dans un autre magasin pour comparer.',
+        ),
       StorePriceRole.best => (AppTheme.success, 'Tu es au bon endroit : c\'est ici le moins cher.'),
       StorePriceRole.avoid => (
           AppTheme.error,
-          'Le plus cher ici : ${formatEuros(here!.diff)} de moins chez ${best.storeName}.',
+          'Le plus cher ici : ${formatEuros(here!.diff)} de moins chez ${best!.storeName}.',
         ),
       StorePriceRole.other => (
           AppTheme.warning,
-          '${formatEuros(here!.diff)} de plus ici que chez ${best.storeName}.',
+          '${formatEuros(here!.diff)} de plus ici que chez ${best!.storeName}.',
         ),
     };
     return Text(
@@ -190,11 +139,12 @@ class _StorePriceRowTile extends StatelessWidget {
       StorePriceRole.avoid => (AppTheme.error, Icons.block, 'À éviter · +${formatEuros(row.diff)}'),
       StorePriceRole.other => (AppTheme.textPrimary, null, '+${formatEuros(row.diff)}'),
       StorePriceRole.alone => (AppTheme.textPrimary, null, null),
+      StorePriceRole.stale => (AppTheme.textMuted, Icons.history, 'Prix ancien, à vérifier'),
     };
     final date = row.date;
     final detail = [
       ?label,
-      if (row.isTyped) 'prix saisi' else if (date != null) 'relevé le ${date.day}/${date.month}',
+      if (row.isTyped) 'prix saisi' else if (date != null) 'relevé ${formatAge(date)}',
     ].join(' · ');
 
     final tile = Container(

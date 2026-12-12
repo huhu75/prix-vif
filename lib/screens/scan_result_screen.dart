@@ -1,16 +1,20 @@
-// Résultat d'un scan de code-barres : le produit, où l'acheter moins cher
-// (dès le scan), puis le prix ici avec le magasin déjà rempli
+// Résultat d'un scan de code-barres : le verdict en une phrase (bon prix ici
+// ou combien de moins ailleurs), le produit, où l'acheter moins cher, puis le
+// prix ici avec le magasin déjà rempli
 import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
 import '../services/open_food_facts_service.dart';
 import '../theme.dart';
+import '../utils/dates.dart';
+import '../utils/price_format.dart';
 import '../utils/unit_price.dart';
 import '../widgets/magic_button.dart';
 import '../widgets/magic_title.dart';
 import '../widgets/nav_buttons.dart';
 import '../widgets/price_advice_card.dart';
 import '../widgets/price_card.dart';
+import '../widgets/scan/scan_verdict_card.dart';
 import '../widgets/scan/store_picker_sheet.dart';
 import '../widgets/shopping_list_quantity_sheet.dart';
 import '../widgets/store_prices_card.dart';
@@ -70,11 +74,13 @@ class ScanResultScreen extends StatefulWidget {
 
 class _ScanResultScreenState extends State<ScanResultScreen> {
   final TextEditingController _price = TextEditingController();
+  final FocusNode _priceFocus = FocusNode();
   late String? _store = widget.initialStore;
 
   @override
   void dispose() {
     _price.dispose();
+    _priceFocus.dispose();
     super.dispose();
   }
 
@@ -90,11 +96,63 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     if (chosen != null && mounted) setState(() => _store = chosen);
   }
 
-  void _save() {
+  /// Dernier prix relevé dans le magasin choisi (pour « Toujours 1,20 € »)
+  StorePrice? get _lastPriceHere {
+    final store = _store;
+    if (store == null) return null;
+    return widget.knownPrices?.storePrices.where((p) => p.storeName == store).firstOrNull;
+  }
+
+  /// « Toujours 1,20 € » : reprend le dernier prix d'ici, sans clavier
+  void _useLastPrice(StorePrice last) {
+    _price.text = formatPriceNumber(last.price);
+    _priceFocus.unfocus();
+    setState(() {});
+  }
+
+  Future<void> _save() async {
     final price = _typedPrice;
     final store = _store;
     if (price == null || store == null) return;
+    // Garde-fou : un prix très éloigné du dernier relevé est sans doute une faute de frappe
+    final reference = ScanVerdict.unusualPrice(widget.knownPrices, store: store, typed: price);
+    if (reference != null && !await _confirmUnusualPrice(price, reference)) {
+      if (!mounted) return;
+      _priceFocus.requestFocus();
+      _price.selection = TextSelection(baseOffset: 0, extentOffset: _price.text.length);
+      return;
+    }
+    if (!mounted) return;
     Navigator.of(context).pop(ScanSaved(price: price, store: store));
+  }
+
+  Future<bool> _confirmUnusualPrice(double price, StorePrice reference) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('price_check_dialog'),
+        backgroundColor: AppTheme.surfaceDark,
+        title: Text('${formatEuros(price)} ?', style: const TextStyle(color: AppTheme.textPrimary)),
+        content: Text(
+          'Dernier relevé : ${formatEuros(reference.price)} chez ${reference.storeName}, '
+          '${formatAge(reference.date)}. C\'est bien le bon prix ?',
+          style: const TextStyle(color: AppTheme.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('price_check_fix'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Corriger'),
+          ),
+          FilledButton(
+            key: const ValueKey('price_check_confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Oui, ${formatEuros(price)}'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   /// « Dans ma liste » : quantité choisie, puis ajout via [widget.onAddToList]
@@ -125,6 +183,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         ? null
         : '${formatAmount(product!.quantity!)} ${product.unit}';
     final store = _store;
+    final verdict = ScanVerdict.calculate(prices, currentStore: store, typedPrice: typed);
+    final lastHere = _lastPriceHere;
     final advice = store == null ? null : widget.advise?.call(store, typed);
     // Avec le comparatif, le conseil ne sert plus que pour l'équivalent moins cher
     final showAdvice = advice != null && (prices == null || advice.cheaperEquivalent != null);
@@ -138,6 +198,12 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: [
+          // Le verdict, en premier : c'est ce qu'on vient chercher en rayon
+          if (verdict != null) ...[
+            ScanVerdictCard(verdict: verdict),
+            const SizedBox(height: 14),
+          ],
+
           // Le produit
           Container(
             key: const ValueKey('scan_result_product'),
@@ -210,7 +276,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
 
           // Où l'acheter moins cher, dès le scan
           if (prices != null) ...[
-            StorePricesCard(prices: prices, currentStore: store, typedPrice: typed),
+            StorePricesCard(prices: prices, currentStore: store, typedPrice: typed, showVerdict: false),
             const SizedBox(height: 14),
           ],
           if (showAdvice) ...[
@@ -230,36 +296,40 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 Row(
                   children: [
                     Text('Ton prix ici', style: theme.textTheme.titleSmall?.copyWith(color: AppTheme.textPrimary)),
-                    const Spacer(),
-                    Flexible(
-                      child: InkWell(
-                        key: const ValueKey('scan_result_store'),
-                        onTap: _pickStore,
-                        borderRadius: BorderRadius.circular(20),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(colors: [
-                              AppTheme.primary.withValues(alpha: store == null ? 0.45 : 0.3),
-                              AppTheme.primary.withValues(alpha: 0.1),
-                            ]),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppTheme.primary.withValues(alpha: store == null ? 0.9 : 0.5)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.storefront, color: AppTheme.primary, size: 16),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  store == null ? 'Choisir le magasin' : 'chez $store',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
+                    const SizedBox(width: 12),
+                    // Le magasin prend toute la place restante (nom lisible en entier)
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: InkWell(
+                          key: const ValueKey('scan_result_store'),
+                          onTap: _pickStore,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(colors: [
+                                AppTheme.primary.withValues(alpha: store == null ? 0.45 : 0.3),
+                                AppTheme.primary.withValues(alpha: 0.1),
+                              ]),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppTheme.primary.withValues(alpha: store == null ? 0.9 : 0.5)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.storefront, color: AppTheme.primary, size: 16),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    store == null ? 'Choisir le magasin' : 'chez $store',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
+                                  ),
                                 ),
-                              ),
-                              const Icon(Icons.expand_more, color: AppTheme.primary, size: 18),
-                            ],
+                                const Icon(Icons.expand_more, color: AppTheme.primary, size: 18),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -269,6 +339,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 TextField(
                   key: const ValueKey('scan_result_price'),
                   controller: _price,
+                  focusNode: _priceFocus,
                   // Produit inconnu : rien à comparer, on saisit le prix tout de suite
                   autofocus: prices == null,
                   onChanged: (_) => setState(() {}),
@@ -299,6 +370,11 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Prix inchangé : un tap au lieu du clavier, sous le pouce
+              if (lastHere != null && typed == null) ...[
+                _SamePriceButton(last: lastHere, onTap: () => _useLastPrice(lastHere)),
+                const SizedBox(height: 8),
+              ],
               MagicButton(
                 key: const ValueKey('scan_result_save'),
                 text: 'ENREGISTRER LE PRIX',
@@ -326,6 +402,58 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// « Toujours 1,20 € · relevé il y a 5 j » : gros bouton sous le pouce, au-dessus d'Enregistrer
+class _SamePriceButton extends StatelessWidget {
+  final StorePrice last;
+  final VoidCallback onTap;
+
+  const _SamePriceButton({required this.last, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('scan_result_same_price'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [
+              AppTheme.accent.withValues(alpha: 0.22),
+              AppTheme.primary.withValues(alpha: 0.10),
+            ]),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.6)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.replay, color: AppTheme.accent, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'Toujours ${formatEuros(last.price)}',
+                style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'relevé ${formatAge(last.date)}',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
               ),
             ],
           ),
