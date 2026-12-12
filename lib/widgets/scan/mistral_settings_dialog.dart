@@ -53,7 +53,7 @@ Future<void> showMistralSettingsDialog(BuildContext context, {ScanRepository? re
                   obscureText: obscureText,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    hintText: 'Entrez votre clé API Mistral...',
+                    hintText: 'Entre ta clé API Mistral...',
                     filled: true,
                     fillColor: AppTheme.surfaceLight,
                     suffixIcon: IconButton(

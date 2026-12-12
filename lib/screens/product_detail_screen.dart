@@ -9,6 +9,7 @@ import '../services/scan_repository.dart';
 import '../services/open_food_facts_service.dart';
 import '../services/product_analysis_service.dart';
 import '../utils/unit_price.dart';
+import '../utils/price_format.dart';
 import '../widgets/article_edit_dialog.dart';
 import '../widgets/category_picker_sheet.dart';
 import '../widgets/nav_buttons.dart';
@@ -171,7 +172,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         title: Text('Supprimer « ${widget.productName} » ?'),
         content: Text(
           '$count scan${count > 1 ? 's' : ''} de ce produit ${count > 1 ? 'seront retirés' : 'sera retiré'} '
-          'de l\'historique et du tableau de bord. Vous ne pourrez pas annuler.',
+          'de l\'historique et du tableau de bord. Tu ne pourras pas annuler.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
@@ -277,7 +278,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Enregistrement mis à jour : ${result.item.price.toStringAsFixed(2)} € (${result.item.storeName ?? "Sans magasin"})',
+              'Enregistrement mis à jour : ${formatEuros(result.item.price)} (${result.item.storeName ?? "Sans magasin"})',
             ),
             duration: const Duration(seconds: 2),
           ),
@@ -328,7 +329,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         const SizedBox(width: 12),
                         Expanded(child: Text(store)),
                         Text(
-                          '${_analysisResult!.storeComparison.storePrices[store]!.lastPrice.toStringAsFixed(2)} €',
+                          formatEuros(_analysisResult!.storeComparison.storePrices[store]!.lastPrice),
                           style: const TextStyle(color: AppTheme.textSecondary),
                         ),
                       ],
@@ -359,7 +360,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     await widget.onChanged?.call();
     _showMessage(added == null
         ? 'Impossible d\'ajouter ce prix'
-        : 'Prix ajouté : ${result.price.toStringAsFixed(2)} € chez ${result.store}');
+        : 'Prix ajouté : ${formatEuros(result.price)} chez ${result.store}');
   }
 
   /// Ouvre une feuille listant tous les scans du produit pour en corriger un
@@ -404,7 +405,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ],
                 ),
                 const Text(
-                  'Touchez un scan pour corriger son prix, sa quantité ou son magasin.',
+                  'Touche un scan pour corriger son prix, sa quantité ou son magasin.',
                   style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 12),
@@ -430,7 +431,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           child: const Icon(Icons.receipt_outlined, color: AppTheme.accent, size: 20),
                         ),
                         title: Text(
-                          '${item.price.toStringAsFixed(2)} €',
+                          formatEuros(item.price),
                           style: const TextStyle(
                             color: AppTheme.primary,
                             fontWeight: FontWeight.w700,

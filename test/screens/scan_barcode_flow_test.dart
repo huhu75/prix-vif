@@ -116,7 +116,7 @@ void main() {
       expect(find.byKey(const ValueKey('scan_session_banner')), findsNothing);
       expect(repository.countProductArticles('123'), 2);
       expect(saves, 2);
-      expect(find.textContaining('retiré (1.05 €)'), findsOneWidget);
+      expect(find.textContaining('retiré (1,05 €)'), findsOneWidget);
     });
 
     testWidgets('« Scanner le suivant sans enregistrer » ne garde rien', (tester) async {

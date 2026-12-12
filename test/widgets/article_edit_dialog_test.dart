@@ -34,11 +34,11 @@ void main() {
   testWidgets('modifier le prix et le magasin', (tester) async {
     final result = await _openDialog(tester);
 
-    expect(find.text('Soit 1.49 €/L'), findsOneWidget);
+    expect(find.text('Soit 1,49 €/L'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('edit_price')), '1,99');
     await tester.enterText(find.byKey(const ValueKey('edit_store')), 'Leclerc');
     await tester.pump();
-    expect(find.text('Soit 1.99 €/L'), findsOneWidget);
+    expect(find.text('Soit 1,99 €/L'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('edit_save')));
     await tester.pumpAndSettle();

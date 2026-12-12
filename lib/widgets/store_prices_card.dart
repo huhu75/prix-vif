@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
 import '../theme.dart';
-
-String _euros(double value) => '${value.toStringAsFixed(2)} €';
+import '../utils/price_format.dart';
 
 /// Place d'un magasin dans le comparatif
 enum StorePriceRole {
@@ -155,18 +154,18 @@ class StorePricesCard extends StatelessWidget {
         ),
       null => (
           AppTheme.textSecondary,
-          'Le moins cher : ${best.storeName} à ${_euros(best.price)}'
+          'Le moins cher : ${best.storeName} à ${formatEuros(best.price)}'
               '${currentStore == null ? '' : '. Saisis le prix chez $currentStore pour comparer.'}',
         ),
       StorePriceRole.alone => (AppTheme.textSecondary, 'Scanne-le dans un autre magasin pour comparer.'),
       StorePriceRole.best => (AppTheme.success, 'Tu es au bon endroit : c\'est ici le moins cher.'),
       StorePriceRole.avoid => (
           AppTheme.error,
-          'Le plus cher ici : ${_euros(here!.diff)} de moins chez ${best.storeName}.',
+          'Le plus cher ici : ${formatEuros(here!.diff)} de moins chez ${best.storeName}.',
         ),
       StorePriceRole.other => (
           AppTheme.warning,
-          '${_euros(here!.diff)} de plus ici que chez ${best.storeName}.',
+          '${formatEuros(here!.diff)} de plus ici que chez ${best.storeName}.',
         ),
     };
     return Text(
@@ -188,8 +187,8 @@ class _StorePriceRowTile extends StatelessWidget {
     final theme = Theme.of(context);
     final (Color color, IconData? icon, String? label) = switch (row.role) {
       StorePriceRole.best => (AppTheme.success, Icons.emoji_events, 'Le moins cher · vas-y'),
-      StorePriceRole.avoid => (AppTheme.error, Icons.block, 'À éviter · +${_euros(row.diff)}'),
-      StorePriceRole.other => (AppTheme.textPrimary, null, '+${_euros(row.diff)}'),
+      StorePriceRole.avoid => (AppTheme.error, Icons.block, 'À éviter · +${formatEuros(row.diff)}'),
+      StorePriceRole.other => (AppTheme.textPrimary, null, '+${formatEuros(row.diff)}'),
       StorePriceRole.alone => (AppTheme.textPrimary, null, null),
     };
     final date = row.date;
@@ -260,7 +259,7 @@ class _StorePriceRowTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            _euros(row.price),
+            formatEuros(row.price),
             style: theme.textTheme.titleMedium?.copyWith(
               color: row.role == StorePriceRole.other || row.role == StorePriceRole.alone
                   ? AppTheme.textPrimary

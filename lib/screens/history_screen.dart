@@ -6,6 +6,7 @@ import '../widgets/magic_button.dart';
 import '../widgets/magic_title.dart';
 import '../widgets/nav_buttons.dart';
 import '../services/csv_export.dart';
+import '../utils/price_format.dart';
 
 class HistoryScreen extends StatefulWidget {
   final List<ScanSession> sessions;
@@ -104,7 +105,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   context: context,
                   builder: (context) => _ConfirmClearDialog(
                     title: 'Retirer les données de démo ?',
-                    message: 'Seules les sessions d\'exemple seront supprimées. Vos propres scans sont conservés.',
+                    message: 'Seules les sessions d\'exemple seront supprimées. Tes propres scans sont conservés.',
                     confirmLabel: 'Retirer',
                     onConfirm: widget.onRemoveDemoData!,
                   ),
@@ -326,7 +327,7 @@ class _SessionCard extends StatelessWidget {
                   _SessionStat(
                     icon: Icons.euro,
                     label: 'Total',
-                    value: session.totalAmount.toStringAsFixed(2),
+                    value: formatPriceNumber(session.totalAmount),
                     suffix: '€',
                   ),
                   _SessionStat(
@@ -525,7 +526,7 @@ class _EmptyHistoryState extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
-              'Vos sessions de scan apparaîtront ici',
+              'Tes sessions de scan apparaîtront ici',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppTheme.textSecondary,
@@ -548,7 +549,7 @@ class _ConfirmClearDialog extends StatelessWidget {
   const _ConfirmClearDialog({
     required this.onConfirm,
     this.title = 'Tout supprimer ?',
-    this.message = 'L\'historique sera perdu. Vous ne pourrez pas annuler.',
+    this.message = 'L\'historique sera perdu. Tu ne pourras pas annuler.',
     this.confirmLabel = 'Supprimer',
   });
 

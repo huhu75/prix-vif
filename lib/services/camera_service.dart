@@ -160,7 +160,7 @@ class CameraService {
                 ),
               const SizedBox(height: 16),
               const Text(
-                'Vérifiez que l\'application a accès à la caméra',
+                'Vérifie que l\'application a accès à la caméra',
                 style: TextStyle(color: Colors.white54, fontSize: 12),
                 textAlign: TextAlign.center,
               ),
@@ -195,7 +195,7 @@ class CameraService {
                 ),
                 SizedBox(height: 8),
                 Text(
-                  'Autorisez l\'accès à la caméra dans la popup',
+                  'Autorise l\'accès à la caméra dans la popup',
                   style: TextStyle(color: Colors.white38, fontSize: 12),
                   textAlign: TextAlign.center,
                 ),
@@ -230,7 +230,7 @@ class CameraService {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Vérifiez les permissions dans les paramètres',
+                  'Vérifie les permissions dans les paramètres',
                   style: TextStyle(color: Colors.white54, fontSize: 12),
                   textAlign: TextAlign.center,
                 ),

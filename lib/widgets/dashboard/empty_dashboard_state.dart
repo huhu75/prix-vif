@@ -38,7 +38,7 @@ class EmptyDashboardState extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
-              'Scannez vos premiers produits pour voir vos statistiques',
+              'Scanne tes premiers produits pour voir tes statistiques',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppTheme.textSecondary,

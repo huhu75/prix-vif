@@ -27,7 +27,7 @@ ScannedItem _item(String id, String name, double price, String store, DateTime d
       storeName: store,
     );
 
-/// Lait : 1.00 € puis 1.20 € chez Carrefour, 0.99 € chez Leclerc ; Beurre
+/// Lait : 1,00 € puis 1,20 € chez Carrefour, 0,99 € chez Leclerc ; Beurre
 /// chez Carrefour ; Pain et Café dans les deux magasins (3 produits communs)
 List<ScanSession> _sessions() {
   final now = DateTime(2026, 11, 20);

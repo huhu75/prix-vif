@@ -7,11 +7,10 @@ import '../analytics/analytics.dart';
 import '../models.dart';
 import '../models/product_category.dart';
 import '../theme.dart';
+import '../utils/price_format.dart';
 import '../utils/product_search.dart';
 import '../widgets/logo.dart';
 import '../widgets/magic_button.dart';
-
-String _euros(double value) => '${value.toStringAsFixed(2).replaceAll('.', ',')} €';
 
 /// Un produit scanné récemment, avec sa place face aux autres magasins
 class _RecentScan {
@@ -473,7 +472,7 @@ class _SavingRow extends StatelessWidget {
                     style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    '${_euros(cheapest.price)} chez ${cheapest.storeName} au lieu de ${_euros(expensive.price)} '
+                    '${formatEuros(cheapest.price)} chez ${cheapest.storeName} au lieu de ${formatEuros(expensive.price)} '
                     'chez ${expensive.storeName}',
                     maxLines: 2,
                     style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
@@ -490,7 +489,7 @@ class _SavingRow extends StatelessWidget {
                 border: Border.all(color: AppTheme.success.withValues(alpha: 0.5)),
               ),
               child: Text(
-                '-${_euros(product.priceDiff)}',
+                '-${formatEuros(product.priceDiff)}',
                 style: const TextStyle(color: AppTheme.success, fontWeight: FontWeight.w800),
               ),
             ),
@@ -564,7 +563,7 @@ class _BasketCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${_euros(comparison.extraVsBest)} de moins qu\'à ${comparison.storeName}',
+                        '${formatEuros(comparison.extraVsBest)} de moins qu\'à ${comparison.storeName}',
                         style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textPrimary),
                       ),
                       // Sur quels produits repose la comparaison (aucun prix estimé)
@@ -639,7 +638,7 @@ class _RecentScanCard extends StatelessWidget {
         ? (null, AppTheme.textMuted)
         : gap <= 0.009
         ? ('Meilleur prix', AppTheme.success)
-        : ('+${_euros(gap)}', AppTheme.error);
+        : ('+${formatEuros(gap)}', AppTheme.error);
     final image = item.imageUrl;
     final hasImage = image != null && image.startsWith('http') && !image.contains('placeholder');
 
@@ -701,7 +700,7 @@ class _RecentScanCard extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              _euros(item.price),
+              formatEuros(item.price),
               style: const TextStyle(color: AppTheme.primary, fontSize: 16, fontWeight: FontWeight.w800),
             ),
             Text(
@@ -757,7 +756,7 @@ class _IncreaseRow extends StatelessWidget {
               ),
             ),
             Text(
-              '+${_euros(change.amount)}',
+              '+${formatEuros(change.amount)}',
               style: const TextStyle(color: AppTheme.error, fontWeight: FontWeight.w800),
             ),
           ],

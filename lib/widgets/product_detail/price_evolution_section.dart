@@ -100,7 +100,7 @@ class _PriceChart extends StatelessWidget {
           labelStyle: const TextStyle(color: AppTheme.textSecondary, fontSize: 9),
           axisLine: const AxisLine(color: AppTheme.surfaceLight, width: 1),
           majorGridLines: const MajorGridLines(color: AppTheme.surfaceLight, width: 1),
-          numberFormat: NumberFormat.currency(symbol: '€', decimalDigits: 2),
+          numberFormat: NumberFormat.currency(locale: 'fr_FR', symbol: '€', decimalDigits: 2),
         ),
         series: series,
       ),

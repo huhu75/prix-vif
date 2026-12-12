@@ -3,14 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme.dart';
 
-/// Montant en euros (« 22.76 € »), comme dans le reste de l'app
-String formatEuros(double value) => '${value.toStringAsFixed(2)} €';
-
-/// Écart signé en euros (« +0.30 € », « −0.14 € »)
-String formatSignedEuros(double value) => '${value >= 0 ? '+' : '−'}${value.abs().toStringAsFixed(2)} €';
-
-/// Pourcentage signé arrondi (« +10 % », « −5 % »)
-String formatSignedPercent(double value) => '${value >= 0 ? '+' : '−'}${value.abs().round()} %';
+// Formats de prix communs à toute l'app (« 22,76 € »)
+export '../../utils/price_format.dart';
 
 /// Carte d'un onglet du tableau de bord (fond translucide de l'app)
 class DashboardCard extends StatelessWidget {

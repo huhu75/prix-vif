@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 import '../../analytics/analytics.dart';
 import '../../models/product_category.dart';
 import '../../theme.dart';
+import '../../utils/price_format.dart';
 import '../../utils/unit_price.dart';
-
-String _euros(double value) => '${value.toStringAsFixed(2)} €';
 
 /// Produits de la même catégorie (toutes marques, tous magasins), du moins
 /// cher au plus cher au kg / L ; le produit ouvert est mis en évidence.
@@ -174,7 +173,7 @@ class _OfferTile extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${offer.storeName} · ${_euros(offer.price)}'
+                          '${offer.storeName} · ${formatEuros(offer.price)}'
                           '${isCurrent ? ' · ce produit' : ''}${comparable ? '' : ' · contenance inconnue'}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: isCurrent ? AppTheme.primary : AppTheme.textSecondary,
@@ -184,7 +183,7 @@ class _OfferTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    comparable ? offer.unitPrice!.format() : _euros(offer.price),
+                    comparable ? offer.unitPrice!.format() : formatEuros(offer.price),
                     style: theme.textTheme.bodyLarge?.copyWith(color: accent, fontWeight: FontWeight.w800),
                   ),
                   if (onTap != null) const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 20),

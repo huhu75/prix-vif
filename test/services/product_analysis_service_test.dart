@@ -76,7 +76,7 @@ void main() {
     final data = await service.load('lait', 'Lait');
     expect(data.productKey, 'bc_lait');
     expect(data.category, laits);
-    // Lait : 1.30 € chez Carrefour, 1.10 € chez Leclerc
+    // Lait : 1,30 € chez Carrefour, 1,10 € chez Leclerc
     expect(data.adviceByStore['Leclerc']!.verdict, AdviceVerdict.recommended);
     expect(data.adviceByStore['Carrefour']!.verdict, AdviceVerdict.discouraged);
     expect(data.adviceByStore['Carrefour']!.cheaperElsewhere!.storeName, 'Leclerc');
@@ -110,10 +110,10 @@ void main() {
     expect(find.byType(TabBar), findsNothing);
     expect(find.byKey(const ValueKey('product_actions')), findsNothing);
 
-    // Où l'acheter : Leclerc le moins cher, Carrefour à éviter (+0.20 €)
+    // Où l'acheter : Leclerc le moins cher, Carrefour à éviter (+0,20 €)
     expect(find.text('Où l\'acheter ? 2 magasins comparés'), findsOneWidget);
     expect(find.textContaining('Le moins cher · vas-y'), findsOneWidget);
-    expect(find.textContaining('À éviter · +0.20 €'), findsOneWidget);
+    expect(find.textContaining('À éviter · +0,20 €'), findsOneWidget);
 
     // Évolution du prix et catégorie sur la même page
     expect(find.text('Évolution du prix'), findsOneWidget);

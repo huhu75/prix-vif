@@ -23,7 +23,7 @@ ScannedItem _item(String id, String product, double price, String store, DateTim
       storeName: store,
     );
 
-/// Lait : 1.00 € puis 1.20 € chez Carrefour (+20 %), 0.99 € chez Leclerc
+/// Lait : 1,00 € puis 1,20 € chez Carrefour (+20 %), 0,99 € chez Leclerc
 List<ScanSession> _sessions() {
   final now = DateTime.now();
   final weekAgo = now.subtract(const Duration(days: 7));
@@ -116,8 +116,8 @@ void main() {
       await tester.pumpWidget(products(_sessions(), filter: ProductsFilter.increases));
 
       expect(find.text('+20 %'), findsOneWidget);
-      expect(find.text('1.20 € chez Carrefour (avant 1.00 €)'), findsOneWidget);
-      expect(find.text('Moins cher chez Leclerc : 0.99 €'), findsOneWidget);
+      expect(find.text('1,20 € chez Carrefour (avant 1,00 €)'), findsOneWidget);
+      expect(find.text('Moins cher chez Leclerc : 0,99 €'), findsOneWidget);
 
       await tester.tap(find.text('Lait'));
       expect((openedProduct, openedTab), ('lait', 1));

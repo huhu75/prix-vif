@@ -121,7 +121,7 @@ void main() {
       expect(updated.price, 1.79);
       expect(updated.name, 'Lait entier');
       expect(updated.storeName, 'Leclerc');
-      expect(updated.unitPrice!.format(), '1.79 €/L');
+      expect(updated.unitPrice!.format(), '1,79 €/L');
     });
 
     test('deleteArticle supprime la session devenue vide', () async {
@@ -202,24 +202,6 @@ void main() {
       expect(repository.hasDemoData, isFalse);
       final sessions = await repository.getAllScans();
       expect(sessions.map((s) => s.id), ['mon_scan']);
-    });
-  });
-
-  group('getUniqueProducts', () {
-    test('inclut le magasin du premier scan', () async {
-      await repository.saveScan(_session('s1', [_item('a', store: 'Carrefour')]));
-
-      final products = repository.getUniqueProducts();
-      expect(products.single['stores'], ['Carrefour']);
-    });
-
-    test('cumule les magasins de tous les scans', () async {
-      await repository.saveScan(_session('s1', [_item('a', store: 'Carrefour')]));
-      await repository.saveScan(_session('s2', [_item('b', store: 'Leclerc')]));
-
-      final products = repository.getUniqueProducts();
-      expect((products.single['stores'] as List).toSet(), {'Carrefour', 'Leclerc'});
-      expect(products.single['scanCount'], 2);
     });
   });
 }

@@ -6,6 +6,7 @@ import '../widgets/article_edit_dialog.dart';
 import '../widgets/price_card.dart';
 import '../widgets/magic_title.dart';
 import '../widgets/nav_buttons.dart';
+import '../utils/price_format.dart';
 
 /// Détail d'une session. Avec un [repository], chaque article peut être
 /// modifié ou supprimé (appui sur la carte) ; [onChanged] est appelé ensuite.
@@ -138,7 +139,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                 _StatItem(
                   icon: Icons.euro,
                   label: 'Total',
-                  value: session.totalAmount.toStringAsFixed(2),
+                  value: formatPriceNumber(session.totalAmount),
                   suffix: '€',
                 ),
                 const SizedBox(width: 12),
@@ -155,7 +156,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
-                'Touchez un article pour corriger son prix, sa contenance ou son magasin.',
+                'Touche un article pour corriger son prix, sa contenance ou son magasin.',
                 style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textMuted),
               ),
             ),

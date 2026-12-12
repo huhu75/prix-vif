@@ -66,7 +66,7 @@ void main() {
   });
 
   group('CategoryGroup', () {
-    // Jus de pomme : A 1 L à 1.80 € (Carrefour) et 1.60 € (Leclerc), B 1.5 L à 1.95 € (1.30 €/L),
+    // Jus de pomme : A 1 L à 1,80 € (Carrefour) et 1,60 € (Leclerc), B 1.5 L à 1,95 € (1,30 €/L),
     // C sans contenance ; un jus d'orange dans une autre catégorie
     final sessions = [
       ScanSession(id: 's', date: _day, items: [
@@ -89,7 +89,7 @@ void main() {
       expect(group.unit, PriceUnit.liter);
       expect(group.productCount, 3);
       expect(group.storeCount, 3);
-      // B 1.30 €/L, A Leclerc 1.60 €/L, A Carrefour 1.80 €/L, puis C (contenance inconnue)
+      // B 1,30 €/L, A Leclerc 1,60 €/L, A Carrefour 1,80 €/L, puis C (contenance inconnue)
       expect(group.offers.map((o) => '${o.productKey}@${o.storeName}'),
           ['bc_b@Leclerc', 'bc_a@Leclerc', 'bc_a@Carrefour', 'bc_c@Monoprix']);
       expect(group.cheapest!.productKey, 'bc_b');
