@@ -4,6 +4,7 @@
 // demande au moins [ShoppingBasketAnalysis.minCommonProducts] produits comparés.
 import '../models.dart';
 import '../models/hive_models.dart';
+import '../utils/unit_price.dart';
 import 'product_observation.dart';
 import 'shopping_basket.dart' show ShoppingBasketAnalysis;
 
@@ -14,7 +15,13 @@ class ShoppingListEntry {
   /// Dernier prix relevé dans chaque magasin (sans magasin = ignoré)
   final Map<String, double> latestPriceByStore;
 
-  ShoppingListEntry({required this.item, required this.latestPriceByStore});
+  /// Prix au kg / L / unité de ces derniers prix, quand la contenance est connue
+  final Map<String, UnitPrice> unitPriceByStore;
+
+  ShoppingListEntry({required this.item, required this.latestPriceByStore, this.unitPriceByStore = const {}});
+
+  /// Prix au kg / L / unité chez le magasin le moins cher, `null` si inconnu
+  UnitPrice? get cheapestUnitPrice => latestPriceByStore.isEmpty ? null : unitPriceByStore[cheapest.key];
 
   /// Relevé dans au moins deux magasins : il permet de les comparer
   bool get isCompared => latestPriceByStore.length >= 2;
@@ -122,13 +129,18 @@ class ShoppingListAnalysis {
 
     final entries = [
       for (final item in list)
-        ShoppingListEntry(
-          item: item,
-          latestPriceByStore: {
-            for (final entry in latestByStore(groups[item.productKey] ?? const []).entries)
-              entry.key: entry.value.price,
-          },
-        ),
+        () {
+          final observations = groups[item.productKey] ?? const <ProductObservation>[];
+          final latest = latestByStore(observations);
+          final size = productPackageSize(observations);
+          return ShoppingListEntry(
+            item: item,
+            latestPriceByStore: {for (final entry in latest.entries) entry.key: entry.value.price},
+            unitPriceByStore: {
+              for (final entry in latest.entries) entry.key: ?unitPriceOf(entry.value, size),
+            },
+          );
+        }(),
     ];
 
     final storeNames = {for (final e in entries) ...e.latestPriceByStore.keys};

@@ -1,4 +1,5 @@
 import '../models.dart';
+import '../utils/unit_price.dart';
 import 'product_observation.dart';
 
 /// Dernier prix connu d'un produit dans un magasin
@@ -7,7 +8,10 @@ class StorePrice {
   final double price;
   final DateTime date;
 
-  const StorePrice(this.storeName, this.price, this.date);
+  /// Prix au kg / L / unité, `null` si la contenance est inconnue
+  final UnitPrice? unitPrice;
+
+  const StorePrice(this.storeName, this.price, this.date, {this.unitPrice});
 }
 
 /// Prix d'un produit dans chaque magasin où il a été vu (dernier prix connu),
@@ -22,12 +26,16 @@ class ProductStorePrices {
   /// Magasins, du moins cher au plus cher
   final List<StorePrice> storePrices;
 
+  /// Contenance d'un article (pour le prix au kg / L d'un prix saisi), `null` si inconnue
+  final PackageSize? size;
+
   ProductStorePrices({
     this.productKey = '',
     required this.productId,
     required this.name,
     this.brand,
     required this.storePrices,
+    this.size,
   });
 
   StorePrice get cheapest => storePrices.first;
@@ -50,10 +58,16 @@ class ProductStorePrices {
         .where((o) => o.key == productKey && o.storeName != null)
         .toList();
     if (observations.isEmpty) return null;
-    final latest = latestByStore(observations);
+    return _fromObservations(observations);
+  }
+
+  static ProductStorePrices _fromObservations(List<ProductObservation> observations) {
+    final size = productPackageSize(observations);
     final prices = [
-      for (final entry in latest.entries) StorePrice(entry.key, entry.value.price, entry.value.date),
+      for (final entry in latestByStore(observations).entries)
+        StorePrice(entry.key, entry.value.price, entry.value.date, unitPrice: unitPriceOf(entry.value, size)),
     ]..sort((a, b) => a.price.compareTo(b.price));
+    // Nom et marque du scan le plus récent
     final meta = observations.reduce((a, b) => b.date.isAfter(a.date) ? b : a);
     return ProductStorePrices(
       productKey: meta.key,
@@ -61,6 +75,7 @@ class ProductStorePrices {
       name: meta.item.name,
       brand: meta.item.brand,
       storePrices: prices,
+      size: size,
     );
   }
 
@@ -74,21 +89,8 @@ class ProductStorePrices {
     final products = <ProductStorePrices>[];
 
     for (final observations in groups.values) {
-      final latest = latestByStore(observations);
-      if (latest.isEmpty) continue;
-      final prices = [
-        for (final entry in latest.entries) StorePrice(entry.key, entry.value.price, entry.value.date),
-      ]..sort((a, b) => a.price.compareTo(b.price));
-
-      // Nom et marque du scan le plus récent
-      final meta = observations.reduce((a, b) => b.date.isAfter(a.date) ? b : a);
-      products.add(ProductStorePrices(
-        productKey: meta.key,
-        productId: meta.productId,
-        name: meta.item.name,
-        brand: meta.item.brand,
-        storePrices: prices,
-      ));
+      if (observations.isEmpty) continue;
+      products.add(_fromObservations(observations));
     }
 
     products.sort((a, b) {

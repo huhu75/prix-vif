@@ -8,11 +8,11 @@ import '../models.dart';
 import '../models/product_category.dart';
 import '../theme.dart';
 import '../utils/product_search.dart';
-import '../widgets/category_group_card.dart';
+import '../utils/price_format.dart';
 import '../widgets/dashboard/dashboard_card.dart';
 import '../widgets/dashboard/empty_dashboard_state.dart';
 import '../widgets/magic_title.dart';
-import 'home_screen.dart' show ProductTap;
+import 'home_screen.dart' show ProductTap, categoryIcon;
 
 /// Puces de l'onglet Produits
 enum ProductsFilter { all, increases, decreases, categories }
@@ -41,6 +41,9 @@ class ProductsScreen extends StatefulWidget {
   final Map<String, ProductCategory> categories;
   final ProductTap onProductTap;
 
+  /// Ouvre la page d'une catégorie (puce « Catégories »)
+  final ValueChanged<ProductCategory>? onCategoryTap;
+
   /// Puce choisie à l'ouverture (ex. « En hausse » depuis l'accueil)
   final ProductsFilter initialFilter;
 
@@ -55,6 +58,7 @@ class ProductsScreen extends StatefulWidget {
     required this.sessions,
     this.categories = const {},
     required this.onProductTap,
+    this.onCategoryTap,
     this.initialFilter = ProductsFilter.all,
     this.focusSearch = false,
     this.initialQuery = '',
@@ -210,12 +214,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
               ProductsFilter.categories => _list(
                   [
                     for (final group in groups)
-                      CategoryGroupCard(
+                      _CategoryRow(
                         group: group,
-                        onProductTap: (id, name) => widget.onProductTap(id, name, initialTabIndex: _storesTab),
+                        onTap: widget.onCategoryTap == null ? null : () => widget.onCategoryTap!(group.category),
                       ),
                   ],
-                  header: 'Toutes les marques d\'une catégorie, du moins cher au plus cher au kg / L',
+                  header: 'Toutes les marques d\'une catégorie, la moins chère au kg / L en tête',
                   empty: _query.isEmpty
                       ? 'Aucune catégorie pour l\'instant : elles arrivent d\'Open Food Facts au scan, ou se '
                           'choisissent depuis la fiche d\'un produit.'
@@ -333,6 +337,94 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
+/// Une catégorie : son nom, son nombre de produits et le moins cher au kg / L
+class _CategoryRow extends StatelessWidget {
+  final CategoryGroup group;
+  final VoidCallback? onTap;
+
+  const _CategoryRow({required this.group, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = group.category.label;
+    final count = group.products.length;
+    final comparable = group.comparableProducts;
+    final best = comparable.isEmpty ? null : comparable.first;
+    return _GlassRow(
+      rowKey: ValueKey('category_row_${group.category.id}'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [AppTheme.primary.withValues(alpha: 0.3), AppTheme.secondary.withValues(alpha: 0.18)],
+              ),
+              border: Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
+            ),
+            child: Icon(categoryIcon(label), color: AppTheme.accent, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                // Le moins cher au kg / L (trophée), sinon la contenance à compléter
+                Row(
+                  children: [
+                    Text(
+                      '$count produit${count > 1 ? 's' : ''} · ',
+                      style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                    ),
+                    if (best != null) ...[
+                      const Icon(Icons.emoji_events, color: AppTheme.success, size: 14),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        best?.name ?? 'contenance à compléter',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: best == null ? AppTheme.textMuted : AppTheme.success, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (best != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  best.unitPrice!.format(),
+                  style: const TextStyle(color: AppTheme.success, fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+                Text(
+                  '${formatEuros(best.best.price)} · ${best.best.storeName}',
+                  style: const TextStyle(color: AppTheme.success, fontSize: 11),
+                ),
+              ],
+            ),
+          if (onTap != null) const Icon(Icons.chevron_right, color: AppTheme.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
 /// Vignette d'un produit : sa photo, sinon une icône
 class _ProductImage extends StatelessWidget {
   final String? url;
@@ -364,7 +456,7 @@ class _ProductImage extends StatelessWidget {
 /// Une ligne en verre dépoli qui ouvre la fiche du produit
 class _GlassRow extends StatelessWidget {
   final Key rowKey;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget child;
 
   const _GlassRow({required this.rowKey, required this.onTap, required this.child});
@@ -444,6 +536,12 @@ class _ProductRow extends StatelessWidget {
                 compared ? 'chez ${cheapest.storeName}' : cheapest.storeName,
                 style: TextStyle(color: compared ? AppTheme.success : AppTheme.textMuted, fontSize: 12),
               ),
+              if (cheapest.unitPrice case final unitPrice?)
+                Text(
+                  unitPrice.format(),
+                  key: ValueKey('product_row_unit_price_${prices.productId}'),
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                ),
             ],
           ),
           const Icon(Icons.chevron_right, color: AppTheme.textMuted),

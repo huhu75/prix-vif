@@ -55,6 +55,38 @@ class ProductObservation {
       ];
 }
 
+/// Ligne sans contenance : rien, ou un nombre d'articles (« 2 unité » d'un ticket)
+bool _isCountOnly(ScannedItem item) {
+  final unit = item.unit?.trim().toLowerCase() ?? '';
+  return unit.isEmpty || unit == 'unité';
+}
+
+/// Contenance d'un article du produit (la plus récente lisible), hors lots de
+/// ticket (« x 250 g ») et lignes comptées à l'unité : sert à calculer le prix
+/// au kg / L des relevés enregistrés sans contenance. `null` si inconnue.
+PackageSize? productPackageSize(Iterable<ProductObservation> observations) {
+  final sorted = [...observations]..sort((a, b) => b.date.compareTo(a.date));
+  for (final o in sorted) {
+    if (_isCountOnly(o.item) || o.item.unit!.trim().toLowerCase().startsWith('x')) continue;
+    final size = parsePackageSize(o.item.quantity, o.item.unit);
+    if (size != null && size.amount > 0) return size;
+  }
+  return null;
+}
+
+/// Prix au kg / L / unité d'un relevé : le sien s'il a une contenance, sinon
+/// avec la contenance [size] du produit (multipliée par le nombre d'articles
+/// d'une ligne de ticket)
+UnitPrice? unitPriceOf(ProductObservation observation, PackageSize? size) {
+  final countOnly = _isCountOnly(observation.item);
+  if (size == null || observation.price <= 0 || (!countOnly && observation.unitPrice != null)) {
+    return observation.unitPrice;
+  }
+  final count = countOnly ? (observation.item.quantity ?? 1) : 1.0;
+  if (count <= 0) return observation.unitPrice;
+  return UnitPrice(observation.price / (count * size.amount), size.unit);
+}
+
 /// Regroupe les observations par produit, en conservant l'ordre de première apparition.
 Map<String, List<ProductObservation>> groupByProduct(Iterable<ProductObservation> observations) {
   final groups = <String, List<ProductObservation>>{};

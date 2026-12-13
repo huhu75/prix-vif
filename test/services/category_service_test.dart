@@ -144,4 +144,76 @@ void main() {
     expect(category!.label, 'Jus de pomme');
     expect(repository.getAllProductCategories().keys, ['bc_$_pomme']);
   });
+
+  group('noms français (v2.8.0)', () {
+    // « Confectionary based spreads » n'a pas de nom français ; sa parente si
+    const taxonomy = {
+      'en:confectionary-based-spreads': {
+        'name': {'en': 'Confectionary based spreads'},
+        'parents': ['en:sweet-spreads'],
+      },
+      'en:sweet-spreads': {
+        'name': {'fr': 'Produits à tartiner sucrés', 'en': 'Sweet spreads'},
+        'parents': ['en:spreads'],
+      },
+      'en:english-only': {
+        'name': {'en': 'English only'},
+        'parents': <String>[],
+      },
+    };
+    http.Response fakeTaxonomy(http.Request request, List<String> calls) {
+      calls.add(request.url.queryParameters['tags']!);
+      final tags = request.url.queryParameters['tags']!.split(',');
+      return http.Response(
+        jsonEncode({for (final tag in tags) if (taxonomy[tag] != null) tag: taxonomy[tag]}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
+    test('sans nom français : celui de sa catégorie parente, sinon son nom anglais', () async {
+      final calls = <String>[];
+      final service = CategoryService(repository, httpClient: MockClient((r) async => fakeTaxonomy(r, calls)));
+
+      expect(await service.labelFor('en:confectionary-based-spreads'), 'Produits à tartiner sucrés');
+      expect(calls, ['en:confectionary-based-spreads', 'en:sweet-spreads']);
+      expect(repository.getCategoryLabel('en:confectionary-based-spreads'), 'Produits à tartiner sucrés');
+      expect(await service.labelFor('en:english-only'), 'English only');
+    });
+
+    test('une fois : les noms déjà enregistrés en anglais sont traduits', () async {
+      final calls = <String>[];
+      final service = CategoryService(repository, httpClient: MockClient((r) async => fakeTaxonomy(r, calls)));
+      await repository.saveCategoryLabel('en:confectionary-based-spreads', 'Confectionary based spreads');
+      await repository.setProductCategory(
+        'bc_$_pomme',
+        const ProductCategory(id: 'en:confectionary-based-spreads', label: 'Confectionary based spreads'),
+      );
+      await repository.setProductCategory('bc_$_inconnu', ProductCategory.custom('Mes tartines'));
+
+      expect(await service.translateStoredLabels(), isTrue);
+      expect(repository.getProductCategory('bc_$_pomme')!.label, 'Produits à tartiner sucrés');
+      expect(repository.getProductCategory('bc_$_inconnu')!.label, 'Mes tartines');
+      expect(repository.categoryLabelsInFrench, isTrue);
+
+      // Déjà fait : plus d'appel
+      calls.clear();
+      expect(await service.translateStoredLabels(), isFalse);
+      expect(calls, isEmpty);
+    });
+
+    test('hors-ligne : la traduction reprendra au prochain lancement', () async {
+      await repository.setProductCategory(
+        'bc_$_pomme',
+        const ProductCategory(id: 'en:confectionary-based-spreads', label: 'Confectionary based spreads'),
+      );
+      final service = CategoryService(
+        repository,
+        httpClient: MockClient((_) async => throw const SocketException('hors-ligne')),
+      );
+      expect(await service.translateStoredLabels(), isFalse);
+      expect(repository.categoryLabelsInFrench, isFalse);
+      expect(repository.getProductCategory('bc_$_pomme')!.label, 'Confectionary based spreads');
+    });
+  });
 }

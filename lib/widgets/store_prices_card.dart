@@ -5,6 +5,7 @@ import '../analytics/analytics.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
 import '../utils/price_format.dart';
+import '../utils/unit_price.dart';
 
 /// Carte « Où l'acheter ? » d'un produit déjà vu : chaque magasin avec son
 /// prix, le moins cher en vert (y aller), le plus cher en rouge (à éviter),
@@ -19,6 +20,10 @@ class StorePricesCard extends StatelessWidget {
   /// Prix en cours de saisie dans [currentStore]
   final double? typedPrice;
 
+  /// Contenance saisie sur le Résultat du scan (sinon celle connue du produit),
+  /// pour le prix au kg / L de chaque magasin
+  final PackageSize? size;
+
   /// Toucher un magasin (fiche produit : le changer, corriger son prix…) ;
   /// sans lui, les lignes ne réagissent pas
   final void Function(String store)? onStoreTap;
@@ -32,6 +37,7 @@ class StorePricesCard extends StatelessWidget {
     required this.prices,
     this.currentStore,
     this.typedPrice,
+    this.size,
     this.onStoreTap,
     this.showVerdict = true,
   });
@@ -39,7 +45,7 @@ class StorePricesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rows = buildStorePriceRows(prices, currentStore: currentStore, typedPrice: typedPrice);
+    final rows = buildStorePriceRows(prices, currentStore: currentStore, typedPrice: typedPrice, size: size);
     if (rows.isEmpty) return const SizedBox.shrink();
     final comparedCount = rows.where((r) => !r.isStale).length;
 
@@ -208,14 +214,25 @@ class _StorePriceRowTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            formatEuros(row.price),
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: row.role == StorePriceRole.other || row.role == StorePriceRole.alone
-                  ? AppTheme.textPrimary
-                  : color,
-              fontWeight: FontWeight.w800,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                formatEuros(row.price),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: row.role == StorePriceRole.other || row.role == StorePriceRole.alone
+                      ? AppTheme.textPrimary
+                      : color,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (row.unitPrice case final unitPrice?)
+                Text(
+                  unitPrice.format(),
+                  key: ValueKey('store_price_unit_${row.storeName}'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textMuted),
+                ),
+            ],
           ),
           if (onTap != null) ...[
             const SizedBox(width: 4),

@@ -16,6 +16,10 @@ class CategoryOffer {
   final UnitPrice? unitPrice;
   final DateTime date;
 
+  /// Nutri-Score (a à e) et photo du produit, s'ils sont connus
+  final String? nutriscore;
+  final String? imageUrl;
+
   const CategoryOffer({
     required this.productKey,
     required this.productId,
@@ -25,7 +29,31 @@ class CategoryOffer {
     required this.price,
     this.unitPrice,
     required this.date,
+    this.nutriscore,
+    this.imageUrl,
   });
+}
+
+/// Un produit de la catégorie, avec sa meilleure offre (la moins chère au
+/// kg / L / unité, sinon au prix) : une ligne de la page Catégorie
+class CategoryProduct {
+  final CategoryOffer best;
+
+  /// Magasins où il a été relevé
+  final int storeCount;
+
+  /// Sa meilleure offre se compare dans l'unité de la catégorie
+  final bool comparable;
+
+  const CategoryProduct({required this.best, required this.storeCount, required this.comparable});
+
+  String get productKey => best.productKey;
+  String get productId => best.productId;
+  String get name => best.name;
+  String? get brand => best.brand;
+  String? get nutriscore => best.nutriscore;
+  String? get imageUrl => best.imageUrl;
+  UnitPrice? get unitPrice => comparable ? best.unitPrice : null;
 }
 
 /// Tous les produits d'une catégorie (toutes marques, tous magasins), pour
@@ -41,7 +69,14 @@ class CategoryGroup {
   /// autres (contenance inconnue ou d'une autre nature) par prix
   final List<CategoryOffer> offers;
 
-  const CategoryGroup({required this.category, required this.unit, required this.offers});
+  /// Un produit par ligne, chacun avec sa meilleure offre : d'abord les
+  /// comparables du moins cher au plus cher au kg / L, puis les autres par prix
+  final List<CategoryProduct> products;
+
+  const CategoryGroup({required this.category, required this.unit, required this.offers, this.products = const []});
+
+  /// Produits comparables au kg / L / unité
+  List<CategoryProduct> get comparableProducts => products.where((p) => p.comparable).toList();
 
   int get productCount => offers.map((o) => o.productKey).toSet().length;
   int get storeCount => offers.map((o) => o.storeName).toSet().length;
@@ -82,6 +117,14 @@ class CategoryGroup {
       final category = categories[observations.first.key];
       if (category == null) continue;
       categoryById.putIfAbsent(category.id, () => category);
+      final size = productPackageSize(observations);
+      final byDate = [...observations]..sort((a, b) => b.date.compareTo(a.date));
+      final imageUrl = byDate
+          .map((o) => o.item.imageUrl)
+          .firstWhere((u) => u != null && u.startsWith('http') && !u.contains('placeholder'), orElse: () => null);
+      final nutriscore = byDate
+          .map((o) => o.item.nutriscore)
+          .firstWhere((n) => n != null && n.trim().isNotEmpty, orElse: () => null);
       for (final entry in latestByStore(observations).entries) {
         final o = entry.value;
         offersByCategory.putIfAbsent(category.id, () => []).add(CategoryOffer(
@@ -91,8 +134,10 @@ class CategoryGroup {
               brand: o.item.brand,
               storeName: entry.key,
               price: o.price,
-              unitPrice: o.unitPrice,
+              unitPrice: unitPriceOf(o, size),
               date: o.date,
+              nutriscore: nutriscore?.trim().toLowerCase(),
+              imageUrl: imageUrl,
             ));
       }
     }
@@ -133,6 +178,26 @@ class CategoryGroup {
       ..sort((a, b) => a.unitPrice!.value.compareTo(b.unitPrice!.value));
     final others = offers.where((o) => !(unit != null && o.unitPrice?.unit == unit)).toList()
       ..sort((a, b) => a.price.compareTo(b.price));
-    return CategoryGroup(category: category, unit: unit, offers: [...comparable, ...others]);
+    final sorted = [...comparable, ...others];
+
+    // Une ligne par produit : sa première offre dans l'ordre ci-dessus est sa meilleure
+    final products = <String, CategoryProduct>{};
+    final storesByProduct = <String, Set<String>>{};
+    for (final offer in sorted) {
+      storesByProduct.putIfAbsent(offer.productKey, () => {}).add(offer.storeName);
+      products.putIfAbsent(
+        offer.productKey,
+        () => CategoryProduct(best: offer, storeCount: 0, comparable: unit != null && offer.unitPrice?.unit == unit),
+      );
+    }
+    return CategoryGroup(
+      category: category,
+      unit: unit,
+      offers: sorted,
+      products: [
+        for (final p in products.values)
+          CategoryProduct(best: p.best, storeCount: storesByProduct[p.productKey]!.length, comparable: p.comparable),
+      ],
+    );
   }
 }

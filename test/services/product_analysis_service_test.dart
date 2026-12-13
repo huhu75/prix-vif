@@ -125,4 +125,48 @@ void main() {
     expect(find.byKey(const ValueKey('add_store_price')), findsOneWidget);
     expect(find.byKey(const ValueKey('product_edit')), findsOneWidget);
   });
+
+  testWidgets('fiche : prix au litre par magasin, contenance modifiable depuis l\'en-tête', (tester) async {
+    await tester.runAsync(() async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(MaterialApp(
+        home: ProductDetailScreen(
+          repository: repository,
+          productId: 'lait',
+          productName: 'Lait',
+          analysisService: service,
+        ),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    addTearDown(tester.view.reset);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.descendant(of: find.byKey(const ValueKey('header_contents')), matching: find.text('1 L')),
+        findsOneWidget);
+    String? unitPriceAt(String store) => tester.widget<Text>(find.byKey(ValueKey('store_price_unit_$store'))).data;
+    expect(unitPriceAt('Leclerc'), '1,10 €/L');
+
+    // 2 L au lieu de 1 L : tous les relevés du produit, prix au litre recalculés
+    // Feuille ouverte dans la zone réelle : la suite (écritures Hive) s'y termine
+    await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('header_contents'))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('contents_sheet_amount')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('contents_sheet_amount')), '2');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('contents_sheet_save')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(repository.getScannedItem('d')!.quantity, 2.0);
+    expect(repository.getScannedItem('b')!.quantity, 1.0, reason: 'Lait Bio n\'est pas ce produit');
+    expect(unitPriceAt('Leclerc'), '0,55 €/L');
+    expect(unitPriceAt('Carrefour'), '0,65 €/L');
+    expect(find.descendant(of: find.byKey(const ValueKey('header_contents')), matching: find.text('2 L')),
+        findsOneWidget);
+  });
 }

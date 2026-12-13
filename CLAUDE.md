@@ -169,7 +169,7 @@ Hors ligne : le ticket est mis en file (`pending_offline_scans`) et importé au 
 | Dossier | Contenu |
 |---|---|
 | `main.dart` | `MainScreen` : navigation, chargement des sessions, ouverture des écrans |
-| `screens/` | un fichier par écran (accueil, produits, ma liste, profil, scanner, résultat du scan, fiche produit, historique, magasins) |
+| `screens/` | un fichier par écran (accueil, produits, ma liste, profil, scanner, résultat du scan, fiche produit, catégorie, historique, magasins) |
 | `widgets/` | composants ; sous-dossiers par écran : `scan/`, `product_detail/`, `my_list/`, `dashboard/` (cartes communes, `StoresTab`) |
 | `analytics/` | tous les calculs de prix, sans widget, testés seuls (`test/analytics/`) |
 | `services/` | `ScanRepository` (Hive), Open Food Facts, Mistral, catégories, connectivité, caméra, export CSV, `ProductAnalysisService` (données de la fiche) |
@@ -206,23 +206,24 @@ Règles de découpage :
 - `PriceChange` : dernier prix contre l'achat précédent **dans le même magasin**, écart de plus d'un centime.
 - Panier (`ShoppingBasketAnalysis`) et Ma liste (`ShoppingListAnalysis`) : **aucun prix estimé**, seuls les prix réellement relevés comptent ; classement par indice de prix ; conclusion seulement à partir de 3 produits comparés en commun (`minCommonProducts`) ; panier panaché = chaque produit là où il est le moins cher.
 - `CategoryGroup` (moins cher de la catégorie, au kg / L) et `PriceAdvice` (conseil au scan).
+- `HealthierEquivalents` (`healthier_equivalents.dart`, v2.9.0) : pour un Nutri-Score D ou E, jusqu'à 3 équivalents de la même catégorie mieux notés d'au moins une lettre — ceux du foyer avec leur prix d'abord, puis des candidats Open Food Facts (« prix pas encore relevé »).
 
 ### Open Food Facts et Mistral
 
-- Open Food Facts : produit par EAN (`/api/v2/product/{ean}`), recherche par nom (`/cgi/search.pl`), avec repli sur Open Products Facts puis Open Beauty Facts. La recherche est limitée (~10 appels/min, HTTP 503 en rafale) : `_getWithRetry` réessaie après 1,5 s puis 3 s ; un résultat de repli n'est pas mis en cache.
+- Open Food Facts : produit par EAN (`/api/v2/product/{ean}`), recherche par nom (`/cgi/search.pl`), avec repli sur Open Products Facts puis Open Beauty Facts. La recherche est limitée (~10 appels/min, HTTP 503 en rafale) : `_getWithRetry` réessaie après 1,5 s puis 3 s ; un résultat de repli n'est pas mis en cache. Recherche par catégorie pour les équivalents mieux notés (`searchByCategory`, v2.9.0) : cache mémoire partagé par catégorie (`_sharedCategoryCache`, `cachedCategoryProducts`) et appels en cours dédoublonnés (`_inFlightCategorySearches`) ; les catégories `perso:` ne sollicitent pas le réseau.
 - Matching d'une ligne de ticket (`searchByNameWithTwoPasses`, trois passes) : nom complet, puis nom nettoyé (`cleanProductName` : contenances, mots génériques, abréviations de `ticketAbbreviations` développées), puis nom nettoyé moins un ou deux mots. Le cache (`name:<nom>`) ne sert qu'au matching automatique ; une recherche tapée interroge d'abord le réseau et lève `OFFSearchUnavailableException` si personne ne répond. Les candidats sont toujours montrés à l'utilisateur.
 - Mistral : modèle `mistral-small-latest` (vision), réponse JSON `{"articles": [{"nom", "prix", "quantite"}]}`, produits non alimentaires compris, abréviations écrites en toutes lettres.
 - Coûts Mistral : toujours compresser l'image (l'envoi est bloqué si la compression échoue), persister le JSON brut pour rejouer le matching sans nouvel appel, mettre en cache les EAN et libellés déjà trouvés, utiliser des réponses simulées dans les tests.
 
 ### Navigation (v2)
 
-- `MainScreen` : `IndexedStack` de 4 onglets (Accueil 0, Produits 1, Ma liste 2, Profil 3) et `AppNavBar` avec le bouton Scanner central (`nav_scan`). Le scanner, la fiche produit, l'historique, le détail d'une session et Mes magasins sont poussés (`Navigator.push`). Bouton retour d'Android : revient à l'Accueil (`PopScope`).
-- Accueil (`home_screen.dart`) : recherche fixée en haut, raccourcis de catégorie (à partir de 3), carte du panier (seulement si concluante), Où économiser, derniers scans, hausses ; `_FirstScanCard` seulement sans aucun scan.
-- Produits (`products_screen.dart`) : une seule liste, puces `ProductsFilter` (Tous, En hausse, En baisse, Catégories), recherche `ProductSearchQuery` en bas (sous le pouce). `MainScreen` recrée l'écran à chaque demande (`_productsRequest`) avec `initialFilter`, `focusSearch`, `initialQuery`.
+- `MainScreen` : `IndexedStack` de 4 onglets (Accueil 0, Produits 1, Ma liste 2, Profil 3) et `AppNavBar` avec le bouton Scanner central (`nav_scan`). Le scanner, la fiche produit, la page Catégorie, l'historique, le détail d'une session et Mes magasins sont poussés (`Navigator.push`). Bouton retour d'Android : revient à l'Accueil (`PopScope`).
+- Accueil (`home_screen.dart`) : recherche fixée en haut, raccourcis de catégorie (à partir de 3) ouvrant la page Catégorie, carte du panier (seulement si concluante), Où économiser, derniers scans, hausses ; `_FirstScanCard` seulement sans aucun scan.
+- Produits (`products_screen.dart`) : une seule liste, puces `ProductsFilter` (Tous, En hausse, En baisse, Catégories), recherche `ProductSearchQuery` en bas (sous le pouce). La puce Catégories liste les catégories (moins cher au kg / L) et ouvre la page Catégorie (`CategoryScreen`). `MainScreen` recrée l'écran à chaque demande (`_productsRequest`) avec `initialFilter`, `focusSearch`, `initialQuery`.
 - Scanner (`scan_screen.dart`) : caméra allumée dès l'ouverture en mode code-barres, arrêtée en mode ticket, pendant le Résultat du scan, sous « Taper ou chercher » et en arrière-plan. `handleBarcode` (`@visibleForTesting`) et les choix de « Taper ou chercher » passent par `_runScan` → `ScanResultScreen` → `ScanSaved` (avec le produit nommé) / `ScanSkipped` ; bandeau « N prix enregistrés · Annuler le dernier ». Erreur caméra : `CameraService.friendlyError`, sans masquer le mode ticket ni « Taper ou chercher ».
 - « Taper ou chercher » (`product_lookup_sheet.dart`, v2.7.0) : champ en bas ; 8 à 14 chiffres → `LookupBarcode` ; un nom → tes produits (`LookupKnownProduct`), Open Food Facts seulement à la demande (`LookupOffProduct`, la recherche est limitée), sinon « Créer » (`LookupNewProduct`, produit sans code-barres).
-- Résultat du scan (`scan_result_screen.dart`, v2.6.0) : le verdict en gros tout en haut (`ScanVerdictCard`, `lib/widgets/scan/`), puis le produit (inconnu : `UnknownProductCard`, nom, contenance avec unité en un tap, « Chercher sur Open Food Facts » ; rien d'obligatoire sauf le nom d'un produit sans code-barres), le comparatif sans sa phrase de conclusion (`StorePricesCard(showVerdict: false)`), le prix et le magasin. En bas : « Toujours 1,20 € » (dernier prix d'ici, remplit le prix sans clavier) au-dessus d'« Enregistrer le prix » ; à l'enregistrement, le garde-fou fait confirmer un prix inhabituel (« Corriger » / « Oui, 12,50 € »).
-- Fiche produit (`product_detail_screen.dart`) : une seule page (en-tête, `StorePricesCard` avec `onStoreTap`, `PriceEvolutionSection`, `CategorySection`, `ProductInfoSection` repliée). En bas : « Ajouter un prix » et « Modifier » (feuille : corriger un prix, modifier un magasin, catégorie, pas le bon produit, supprimer). `openOnEvolution` fait défiler jusqu'à l'évolution.
+- Résultat du scan (`scan_result_screen.dart`, v2.6.0) : le verdict en gros tout en haut (`ScanVerdictCard`, `lib/widgets/scan/`), puis le produit (inconnu : `UnknownProductCard`, nom, contenance avec unité en un tap, « Chercher sur Open Food Facts » ; rien d'obligatoire sauf le nom d'un produit sans code-barres), le comparatif sans sa phrase de conclusion (`StorePricesCard(showVerdict: false)`, prix au kg / L sous chaque prix quand la contenance est connue), le prix et le magasin. Contenance demandée en un tap quand elle manque (`ContentsField`) ; si le Nutri-Score est D ou E, carte compacte des équivalents mieux notés (`HealthierEquivalentsCompactCard`, chargement paresseux via `loadHealthierEquivalents`). En bas : « Toujours 1,20 € » (dernier prix d'ici, remplit le prix sans clavier) au-dessus d'« Enregistrer le prix » ; à l'enregistrement, le garde-fou fait confirmer un prix inhabituel (« Corriger » / « Oui, 12,50 € »).
+- Fiche produit (`product_detail_screen.dart`) : une seule page (en-tête, `StorePricesCard` avec `onStoreTap`, `PriceEvolutionSection`, `CategorySection`, `ProductInfoSection` repliée). Si le Nutri-Score est D ou E, section « Mieux choisir » (`HealthierEquivalentsSection`) : équivalents du foyer puis Open Food Facts, cache mémoire par catégorie d'abord. En bas : « Ajouter un prix » et « Modifier » (feuille : corriger un prix, modifier un magasin, catégorie, pas le bon produit, supprimer). `openOnEvolution` fait défiler jusqu'à l'évolution.
 - Ma liste (`my_list_screen.dart`) : liste vide → panier habituel (`StoresTab`) ; sinon `ShoppingListView` (synthèse `ListSynthesisCard`, puis la liste). « + Ma liste » est sur la fiche et sur le Résultat du scan.
 - Recherche (`product_search.dart`) : sans accents ni ponctuation ; chaque mot tapé doit correspondre (début de mot, milieu de mot dès 3 lettres, une faute de frappe dès 5 lettres), pondéré par champ (nom, marque, catégorie, magasin, code-barres).
 
@@ -236,7 +237,7 @@ Règles de découpage :
 ### Points ouverts
 
 - Recherche de l'onglet Produits : en bas (sous le pouce) ; à remonter si l'usage le demande.
-- Catégories Open Food Facts sans nom français : affichées en anglais (« Confectionary based spreads »).
+- Catégories Open Food Facts sans nom français ni nom français de catégorie parente : affichées en anglais (« Confectionary based spreads »).
 - Données de démo : un seul produit relevé dans deux magasins, donc pas de conclusion du panier.
 - Scan en rayon jamais essayé avec la caméra d'un vrai téléphone (le navigateur la bloque).
 
@@ -257,8 +258,8 @@ Rassemblé à partir des propositions de plusieurs assistants, dédoublonné et 
 |---|---|---|
 | v2.6.0 | En rayon, le verdict tout de suite : phrase en haut du Résultat du scan, évolution ici, « Toujours X € », garde-fou, âge des prix | ✅ fait |
 | v2.7.0 | En rayon, jamais bloqué : produit inconnu (nom, contenance, chercher une fiche) sur le Résultat du scan ; « Taper le code / chercher » sur le scanner | ✅ fait |
-| v2.8.0 | Comparer au kg / L : à côté de chaque prix (comparatif, Produits, Ma liste), contenance demandée quand elle manque, vraie page Catégorie (moins cher au kg / L en tête, Nutri-Score), catégories en français | ⏳ |
-| v2.9.0 | Mieux choisir : pour un Nutri-Score D ou E, 3 équivalents de la même catégorie mieux notés d'au moins une lettre (ceux du foyer avec leur prix, puis Open Food Facts, « prix pas encore relevé », + Ma liste), sur la fiche et en court sur le Résultat du scan | ⏳ |
+| v2.8.0 | Comparer au kg / L : à côté de chaque prix (comparatif, Produits, Ma liste), contenance demandée quand elle manque, vraie page Catégorie (moins cher au kg / L en tête, Nutri-Score), catégories en français | ✅ fait |
+| v2.9.0 | Mieux choisir : pour un Nutri-Score D ou E, 3 équivalents de la même catégorie mieux notés d'au moins une lettre (ceux du foyer avec leur prix, puis Open Food Facts, « prix pas encore relevé », + Ma liste), sur la fiche et en court sur le Résultat du scan | ✅ fait |
 | v2.10.0 | Ma liste en magasin : cases à cocher, « Retirer les cochés », vue « Par magasin », « Je suis chez X », coche automatique au scan | ⏳ |
 | v2.11.0 | Le ticket qui apprend : associations ligne de ticket → produit et contenances retenues | ⏳ |
 | v2.12.0 | Confiance : suppression immédiate avec « Annuler » quelques secondes, données de démo séparées des vraies | ⏳ |

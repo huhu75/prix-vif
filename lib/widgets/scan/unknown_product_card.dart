@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
-
-/// Unités proposées pour la contenance d'un produit inconnu (un tap, sans
-/// taper de lettres)
-const List<String> contentsUnits = ['g', 'kg', 'ml', 'cl', 'L', 'pièces'];
+import '../contents_field.dart';
 
 /// Produit qu'Open Food Facts ne connaît pas et que personne n'a nommé : son
 /// nom, sa contenance, ou « Chercher sa fiche ». Rien n'est obligatoire pour
@@ -105,50 +102,7 @@ class UnknownProductCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text('Contenance', style: theme.textTheme.labelLarge?.copyWith(color: AppTheme.textSecondary)),
           const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 88,
-                child: TextField(
-                  key: const ValueKey('scan_result_amount'),
-                  controller: amount,
-                  onChanged: (_) => onChanged(),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700),
-                  decoration: const InputDecoration(
-                    hintText: '500',
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final u in contentsUnits)
-                      ChoiceChip(
-                        key: ValueKey('scan_result_unit_$u'),
-                        label: Text(u),
-                        selected: unit == u,
-                        onSelected: (selected) => onUnitChanged(selected ? u : null),
-                        visualDensity: VisualDensity.compact,
-                        showCheckmark: false,
-                        selectedColor: AppTheme.accent.withValues(alpha: 0.3),
-                        labelStyle: TextStyle(
-                          color: unit == u ? AppTheme.textPrimary : AppTheme.textSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          ContentsField(amount: amount, unit: unit, onUnitChanged: onUnitChanged, onChanged: onChanged),
           if (onFindProduct != null) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(

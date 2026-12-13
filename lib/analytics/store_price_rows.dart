@@ -2,6 +2,7 @@
 // Un prix relevé il y a plus de 2 mois est « ancien » : il reste affiché, à
 // vérifier, mais ne sert plus à désigner le moins cher ni le magasin à éviter.
 import '../utils/dates.dart';
+import '../utils/unit_price.dart';
 import 'store_comparison.dart';
 
 /// Âge à partir duquel un prix est ancien (à vérifier)
@@ -40,6 +41,9 @@ class StorePriceRow {
   final double diff;
   final StorePriceRole role;
 
+  /// Prix au kg / L / unité, `null` si la contenance est inconnue
+  final UnitPrice? unitPrice;
+
   const StorePriceRow({
     required this.storeName,
     required this.price,
@@ -47,6 +51,7 @@ class StorePriceRow {
     required this.isCurrentStore,
     required this.diff,
     required this.role,
+    this.unitPrice,
   });
 
   bool get isTyped => date == null;
@@ -58,19 +63,27 @@ bool isStalePrice(DateTime date, [DateTime? now]) => daysAgo(date, now) > staleP
 
 /// Lignes du comparatif : d'abord les prix récents du moins cher au plus cher,
 /// puis les prix anciens. Le dernier prix de [currentStore] est remplacé par
-/// [typedPrice] s'il est saisi (un prix saisi est toujours récent).
+/// [typedPrice] s'il est saisi (un prix saisi est toujours récent). Le prix au
+/// kg / L de chaque ligne vient du relevé, sinon de la contenance [size] (par
+/// défaut celle du produit).
 List<StorePriceRow> buildStorePriceRows(
   ProductStorePrices prices, {
   String? currentStore,
   double? typedPrice,
+  PackageSize? size,
   DateTime? now,
 }) {
-  final entries = <({String store, double price, DateTime? date})>[
+  final packageSize = size ?? prices.size;
+  UnitPrice? unitPriceFor(double price, UnitPrice? known) =>
+      known ?? (packageSize == null || price <= 0 ? null : UnitPrice(price / packageSize.amount, packageSize.unit));
+  final entries = <_Entry>[
     for (final p in prices.storePrices)
-      if (!(typedPrice != null && p.storeName == currentStore)) (store: p.storeName, price: p.price, date: p.date),
-    if (typedPrice != null && currentStore != null) (store: currentStore, price: typedPrice, date: null),
+      if (!(typedPrice != null && p.storeName == currentStore))
+        (store: p.storeName, price: p.price, date: p.date, unitPrice: unitPriceFor(p.price, p.unitPrice)),
+    if (typedPrice != null && currentStore != null)
+      (store: currentStore, price: typedPrice, date: null, unitPrice: unitPriceFor(typedPrice, null)),
   ];
-  bool stale(({String store, double price, DateTime? date}) e) => e.date != null && isStalePrice(e.date!, now);
+  bool stale(_Entry e) => e.date != null && isStalePrice(e.date!, now);
   final fresh = entries.where((e) => !stale(e)).toList()..sort((a, b) => a.price.compareTo(b.price));
   final old = entries.where(stale).toList()..sort((a, b) => a.price.compareTo(b.price));
 
@@ -86,6 +99,7 @@ List<StorePriceRow> buildStorePriceRows(
         date: e.date,
         isCurrentStore: e.store == currentStore,
         diff: e.price - cheapest,
+        unitPrice: e.unitPrice,
         role: fresh.length == 1
             ? StorePriceRole.alone
             : !compared || e.price - cheapest <= 0.009
@@ -104,7 +118,10 @@ List<StorePriceRow> buildStorePriceRows(
       isCurrentStore: e.store == currentStore,
       diff: 0,
       role: StorePriceRole.stale,
+      unitPrice: e.unitPrice,
     ));
   }
   return rows;
 }
+
+typedef _Entry = ({String store, double price, DateTime? date, UnitPrice? unitPrice});

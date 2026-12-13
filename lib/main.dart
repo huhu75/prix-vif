@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'theme.dart';
 import 'models.dart';
+import 'screens/category_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/scan_screen.dart';
 import 'screens/history_screen.dart';
@@ -106,8 +107,9 @@ class _MainScreenState extends State<MainScreen> {
   /// encore (en arrière-plan), puis rafraîchit les écrans s'il en a trouvé
   Future<void> _fillCategories() async {
     try {
+      final translated = await _categoryService.translateStoredLabels();
       final found = await _categoryService.fillMissing();
-      if (found > 0 && mounted) await _reloadSessions();
+      if ((translated || found > 0) && mounted) await _reloadSessions();
     } catch (e) {
       debugPrint('MainScreen: catégories non complétées ($e)');
     }
@@ -212,6 +214,18 @@ class _MainScreenState extends State<MainScreen> {
     ));
   }
 
+  /// Page d'une catégorie (ronds de l'accueil, puce « Catégories » de Produits)
+  Future<void> _openCategory(ProductCategory category) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CategoryScreen(
+        repository: _repository,
+        categoryId: category.id,
+        categoryLabel: category.label,
+        onChanged: _reloadSessions,
+      ),
+    ));
+  }
+
   /// Profil › Historique des scans
   void _openHistory() {
     Navigator.of(context).push(MaterialPageRoute(
@@ -281,7 +295,7 @@ class _MainScreenState extends State<MainScreen> {
         onSeeIncreases: () => _openProducts(filter: ProductsFilter.increases),
         onProductTap: _openProductDetail,
         categories: _categories,
-        onCategoryTap: (label) => _openProducts(query: label),
+        onCategoryTap: _openCategory,
         onOpenBasket: () => _goToTab(listTab),
       ),
       ProductsScreen(
@@ -293,6 +307,7 @@ class _MainScreenState extends State<MainScreen> {
         focusSearch: _productsFocusSearch,
         initialQuery: _productsQuery,
         onProductTap: _openProductDetail,
+        onCategoryTap: _openCategory,
       ),
       MyListScreen(
         key: const ValueKey('my_list_screen'),

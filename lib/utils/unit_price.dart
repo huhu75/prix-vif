@@ -152,6 +152,20 @@ String formatAmount(double value) {
   return value.toString();
 }
 
+/// Contenance lisible (« 500 g », « 1,5 L », « 75 cl », « 6 pièces »)
+String formatPackageSize(PackageSize size) {
+  String number(double value) => formatAmount(double.parse(value.toStringAsFixed(3))).replaceAll('.', ',');
+  return switch (size.unit) {
+    PriceUnit.kilogram => size.amount >= 1 ? '${number(size.amount)} kg' : '${number(size.amount * 1000)} g',
+    PriceUnit.liter => size.amount >= 1
+        ? '${number(size.amount)} L'
+        : (size.amount * 100 - (size.amount * 100).roundToDouble()).abs() < 1e-6
+        ? '${number(size.amount * 100)} cl'
+        : '${number(size.amount * 1000)} ml',
+    PriceUnit.piece => '${number(size.amount)} pièce${size.amount > 1 ? 's' : ''}',
+  };
+}
+
 /// Contenance d'une ligne de ticket de caisse.
 ///
 /// [count] est le nombre d'articles achetés (lu sur le ticket) et
