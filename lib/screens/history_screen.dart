@@ -100,18 +100,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
             IconButton(
               key: const ValueKey('remove_demo_data'),
               icon: const Icon(Icons.cleaning_services_outlined, color: AppTheme.textSecondary),
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (context) => _ConfirmClearDialog(
-                    title: 'Retirer les données de démo ?',
-                    message: 'Seules les sessions d\'exemple seront supprimées. Tes propres scans sont conservés.',
-                    confirmLabel: 'Retirer',
-                    onConfirm: widget.onRemoveDemoData!,
-                  ),
-                );
-              },
-              tooltip: 'Retirer les données de démo',
+              // Tout de suite, avec « Annuler » (v2.12.0)
+              onPressed: widget.onRemoveDemoData,
+              tooltip: 'Retirer les exemples',
             ),
           if (widget.sessions.isNotEmpty)
             IconButton(
@@ -539,19 +530,15 @@ class _EmptyHistoryState extends StatelessWidget {
   }
 }
 
-// Dialogue de confirmation
+// « Tout supprimer » : seule suppression encore confirmée, puis « Annuler » (v2.12.0)
 class _ConfirmClearDialog extends StatelessWidget {
   final Future<void> Function() onConfirm;
-  final String title;
-  final String message;
-  final String confirmLabel;
 
-  const _ConfirmClearDialog({
-    required this.onConfirm,
-    this.title = 'Tout supprimer ?',
-    this.message = 'L\'historique sera perdu. Tu ne pourras pas annuler.',
-    this.confirmLabel = 'Supprimer',
-  });
+  static const String title = 'Tout supprimer ?';
+  static const String message = 'Tous tes prix relevés seront retirés. Tu pourras annuler pendant quelques secondes.';
+  static const String confirmLabel = 'Supprimer';
+
+  const _ConfirmClearDialog({required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {

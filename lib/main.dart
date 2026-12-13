@@ -17,6 +17,7 @@ import 'services/mistral_service.dart';
 import 'services/category_service.dart';
 import 'models/product_category.dart';
 import 'widgets/app_nav_bar.dart';
+import 'widgets/undo_snack_bar.dart';
 
 // Point d'entree de l'application
 void main() async {
@@ -79,6 +80,10 @@ class _MainScreenState extends State<MainScreen> {
 
   // Onglet Produits : chaque demande (recherche, « Tout voir ») le rouvre sur une puce
   int _productsRequest = 0;
+
+  /// Scanner ouvert : les exemples sont retirés au retour (v2.12.0)
+  bool _scannerOpen = false;
+  bool _retiringDemo = false;
   ProductsFilter _productsFilter = ProductsFilter.all;
   bool _productsFocusSearch = false;
   String _productsQuery = '';
@@ -165,6 +170,7 @@ class _MainScreenState extends State<MainScreen> {
       _categories = _repository.getAllProductCategories();
     });
     _sessionsListenable.value = _sessions;
+    await _retireDemoIfRealPrices();
   }
 
   // ==================== NAVIGATION ====================
@@ -186,6 +192,7 @@ class _MainScreenState extends State<MainScreen> {
   /// Bouton Scanner (et tuiles de l'accueil) : le scanner en plein écran,
   /// une nouvelle séance à chaque ouverture
   Future<void> _openScanner({bool barcode = true}) async {
+    _scannerOpen = true;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (routeContext) => ScanScreen(
         repository: _repository,
@@ -197,6 +204,7 @@ class _MainScreenState extends State<MainScreen> {
         },
       ),
     ));
+    _scannerOpen = false;
     if (mounted) await _reloadSessions();
   }
 
@@ -256,30 +264,60 @@ class _MainScreenState extends State<MainScreen> {
 
   // ==================== HISTORIQUE ====================
 
-  Future<void> _handleSessionDeleted(ScanSession session) async {
+  // Suppressions tout de suite, avec « Annuler » quelques secondes (v2.12.0)
+
+  /// Supprime avec [action] puis propose « Annuler »
+  Future<void> _deleteWithUndo(String message, Future<void> Function() action) async {
     final messenger = ScaffoldMessenger.of(context);
-    await _repository.deleteScan(session.id);
+    final change = await _repository.undoable(action);
     await _reloadSessions();
-    messenger.showSnackBar(const SnackBar(
-      backgroundColor: Colors.red,
-      content: Text('Session supprimée', style: TextStyle(color: Colors.white)),
-      duration: Duration(seconds: 2),
-    ));
+    showUndoSnackBar(messenger, message, onUndo: () async {
+      await _repository.undo(change);
+      await _reloadSessions();
+    });
   }
 
+  Future<void> _handleSessionDeleted(ScanSession session) async {
+    final count = session.items.length;
+    await _deleteWithUndo(
+      count == 1 ? 'Session supprimée (1 prix)' : 'Session supprimée ($count prix)',
+      () => _repository.deleteScan(session.id),
+    );
+  }
+
+  /// « Tout supprimer » : confirmé dans l'historique, puis « Annuler » aussi
   Future<void> _clearAllSessions() async {
-    await _repository.clearAllScans();
-    await _reloadSessions();
+    await _deleteWithUndo('Historique supprimé', _repository.clearAllScans);
   }
 
   Future<void> _removeDemoData() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final removed = await _repository.removeDemoData();
-    await _reloadSessions();
-    messenger.showSnackBar(SnackBar(
-      content: Text('$removed session${removed > 1 ? 's' : ''} de démo retirée${removed > 1 ? 's' : ''}'),
-      duration: const Duration(seconds: 2),
-    ));
+    await _deleteWithUndo('Exemples retirés', () async {
+      await _repository.removeDemoData();
+    });
+  }
+
+  /// Exemples séparés des vrais prix (v2.12.0) : dès qu'un vrai prix est
+  /// enregistré, les exemples sont retirés tout seuls, avec « Annuler ».
+  /// Pas pendant le scanner (son bandeau garde le bas de l'écran) : au retour.
+  Future<void> _retireDemoIfRealPrices() async {
+    if (_scannerOpen || _retiringDemo || _repository.isDemoKept) return;
+    if (!ScanSession.demoMixedWithReal(_sessions)) return;
+    _retiringDemo = true;
+    try {
+      final messenger = ScaffoldMessenger.of(context);
+      final change = await _repository.undoable(() async {
+        await _repository.removeDemoData();
+      });
+      await _reloadSessions();
+      showUndoSnackBar(messenger, 'Exemples retirés : place à tes vrais prix', onUndo: () async {
+        await _repository.undo(change);
+        // Gardés à la demande : ils ne sont plus retirés tout seuls
+        await _repository.keepDemoData();
+        await _reloadSessions();
+      });
+    } finally {
+      _retiringDemo = false;
+    }
   }
 
   @override

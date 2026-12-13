@@ -108,9 +108,15 @@ class HomeScreen extends StatelessWidget {
       if (shortcutCategories.length >= _minCategories && onCategoryTap != null)
         _CategoryShortcuts(categories: shortcutCategories, onTap: onCategoryTap!),
 
-      // Rien de scanné : inviter au premier scan (ensuite, le bouton Scanner
-      // de la barre du bas suffit)
-      if (recent.isEmpty) _FirstScanCard(onScanBarcode: onScanBarcode, onScanTicket: onScanTicket),
+      // Rien de scanné, ou seulement les exemples du premier lancement :
+      // inviter au premier scan (ensuite, le bouton Scanner de la barre du bas
+      // suffit). Les exemples sont signalés comme tels (v2.12.0).
+      if (recent.isEmpty || ScanSession.onlyDemo(sessions))
+        _FirstScanCard(
+          onScanBarcode: onScanBarcode,
+          onScanTicket: onScanTicket,
+          demo: recent.isNotEmpty,
+        ),
 
       // Où faire ses courses
       // (seulement s'il y a assez de produits en commun pour conclure)
@@ -386,7 +392,10 @@ class _FirstScanCard extends StatelessWidget {
   final VoidCallback onScanBarcode;
   final VoidCallback onScanTicket;
 
-  const _FirstScanCard({required this.onScanBarcode, required this.onScanTicket});
+  /// Les prix affichés sont les exemples du premier lancement
+  final bool demo;
+
+  const _FirstScanCard({required this.onScanBarcode, required this.onScanTicket, this.demo = false});
 
   @override
   Widget build(BuildContext context) {
@@ -405,15 +414,37 @@ class _FirstScanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (demo) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                key: const ValueKey('home_demo_badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.warning.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.5)),
+                ),
+                child: const Text(
+                  'EXEMPLES',
+                  style: TextStyle(color: AppTheme.warning, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           const Text(
             'Scanne ton premier produit',
             style: TextStyle(color: AppTheme.textPrimary, fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Relève les prix en magasin : Prix Vif te dira où chaque produit est le moins cher, '
-            'et ce qui augmente.',
-            style: TextStyle(color: AppTheme.textSecondary, height: 1.35),
+          Text(
+            demo
+                ? 'Les prix ci-dessous sont des exemples, pour te montrer l\'app. '
+                    'Ils disparaissent dès ton premier prix enregistré.'
+                : 'Relève les prix en magasin : Prix Vif te dira où chaque produit est le moins cher, '
+                    'et ce qui augmente.',
+            style: const TextStyle(color: AppTheme.textSecondary, height: 1.35),
           ),
           const SizedBox(height: 16),
           MagicButton(

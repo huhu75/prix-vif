@@ -54,7 +54,6 @@ class _ArticleEditDialogState extends State<_ArticleEditDialog> {
   late final TextEditingController _quantity;
   late final TextEditingController _unit;
   late final TextEditingController _store;
-  bool _confirmDelete = false;
 
   @override
   void initState() {
@@ -225,19 +224,11 @@ class _ArticleEditDialogState extends State<_ArticleEditDialog> {
         ),
       ),
       actions: [
+        // Tout de suite, avec « Annuler » quelques secondes (v2.12.0)
         TextButton(
           key: const ValueKey('edit_delete'),
-          onPressed: () {
-            if (_confirmDelete) {
-              Navigator.of(context).pop(const ArticleDeleted());
-            } else {
-              setState(() => _confirmDelete = true);
-            }
-          },
-          child: Text(
-            _confirmDelete ? 'Confirmer la suppression' : 'Supprimer',
-            style: const TextStyle(color: AppTheme.error),
-          ),
+          onPressed: () => Navigator.of(context).pop(const ArticleDeleted()),
+          child: const Text('Supprimer', style: TextStyle(color: AppTheme.error)),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

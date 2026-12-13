@@ -12,6 +12,7 @@ import '../widgets/logo.dart';
 import '../widgets/magic_title.dart';
 import '../widgets/scan/mistral_settings_dialog.dart';
 import 'stores_screen.dart';
+import '../widgets/undo_snack_bar.dart';
 
 class ProfileScreen extends StatefulWidget {
   final List<ScanSession> sessions;
@@ -64,30 +65,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Retire les exemples tout de suite, avec « Annuler » (v2.12.0)
   Future<void> _removeDemo() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.surfaceDark,
-        title: const Text('Retirer les données de démo ?'),
-        content: const Text('Seules les sessions d\'exemple sont retirées. Tes propres scans restent.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
-          FilledButton(
-            key: const ValueKey('confirm_remove_demo'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Retirer'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    final removed = await widget.repository.removeDemoData();
-    await widget.onChanged();
-    messenger.showSnackBar(SnackBar(
-      content: Text('$removed session${removed > 1 ? 's' : ''} de démo retirée${removed > 1 ? 's' : ''}'),
-    ));
+    final repository = widget.repository;
+    final onChanged = widget.onChanged;
+    final change = await repository.undoable(() async {
+      await repository.removeDemoData();
+    });
+    await onChanged();
+    showUndoSnackBar(messenger, 'Exemples retirés', onUndo: () async {
+      await repository.undo(change);
+      await onChanged();
+    });
   }
 
   @override

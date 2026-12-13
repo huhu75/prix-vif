@@ -201,16 +201,19 @@ void main() {
       expect(find.textContaining('renommé en « Carrefour Market » (3 scans)'), findsOneWidget);
     });
 
-    testWidgets('retirer un magasin demande une confirmation', (tester) async {
+    testWidgets('retirer un magasin : tout de suite, avec « Annuler » (v2.12.0)', (tester) async {
       await openDetail(tester);
       await tapStore(tester, 'Auchan');
 
       await tapInSheet(tester, 'store_edit_remove');
-      expect(repository.getScannedItem('art_2')!.storeName, 'Auchan', reason: 'pas encore confirmé');
-      await tapInSheet(tester, 'store_edit_confirm_remove');
-
-      expect(repository.getScannedItem('art_2')!.storeName, isNull);
+      expect(repository.getScannedItem('art_2')!.storeName, isNull, reason: 'sans question');
       expect(find.text('« Auchan » retiré de ce produit'), findsOneWidget);
+
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('undo_action'))));
+      await _settle(tester);
+      expect(repository.getScannedItem('art_2')!.storeName, 'Auchan');
+      expect(find.byKey(const ValueKey('store_card_Auchan')), findsOneWidget);
+      expect(find.text('C\'est annulé'), findsOneWidget);
     });
 
     testWidgets('ajouter un prix dans un magasin sans scanner', (tester) async {

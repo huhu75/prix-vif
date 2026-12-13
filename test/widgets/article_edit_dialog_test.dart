@@ -61,13 +61,8 @@ void main() {
     expect(result(), isNull);
   });
 
-  testWidgets('la suppression demande une confirmation', (tester) async {
+  testWidgets('supprimer : un tap, « Annuler » vient après (v2.12.0)', (tester) async {
     final result = await _openDialog(tester);
-
-    await tester.tap(find.byKey(const ValueKey('edit_delete')));
-    await tester.pump();
-    expect(result(), isNull);
-    expect(find.text('Confirmer la suppression'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('edit_delete')));
     await tester.pumpAndSettle();

@@ -14,6 +14,7 @@ import '../../utils/unit_price.dart';
 import '../dashboard/dashboard_card.dart';
 import '../scan/store_picker_sheet.dart';
 import 'list_synthesis_card.dart';
+import '../undo_snack_bar.dart';
 
 class ShoppingListView extends StatefulWidget {
   final List<ScanSession> sessions;
@@ -69,24 +70,39 @@ class _ShoppingListViewState extends State<ShoppingListView> {
     await _refresh();
   }
 
-  Future<void> _remove(ShoppingListItem item) async {
-    await widget.repository.removeFromShoppingList(item.productKey);
+  // Retraits tout de suite, avec « Annuler » quelques secondes (v2.12.0)
+
+  /// Retire avec [action] puis propose « Annuler »
+  Future<void> _removeWithUndo(String message, Future<void> Function() action) async {
+    final messenger = ScaffoldMessenger.of(context);
+    // Liste vidée : cette vue disparaît, « Annuler » doit quand même tout recharger
+    final repository = widget.repository;
+    final onChanged = widget.onChanged;
+    final change = await repository.undoable(action);
     await _refresh();
+    showUndoSnackBar(messenger, message, onUndo: () async {
+      await repository.undo(change);
+      await onChanged?.call();
+      if (mounted) setState(() => _list = repository.getShoppingList());
+    });
   }
+
+  Future<void> _remove(ShoppingListItem item) =>
+      _removeWithUndo('« ${item.name} » retiré de ta liste', () => widget.repository.removeFromShoppingList(item.productKey));
 
   Future<void> _toggle(ShoppingListItem item) async {
     await widget.repository.setShoppingListChecked(item.productKey, !item.checked);
     await _refresh();
   }
 
-  Future<void> _removeChecked() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final removed = await widget.repository.removeCheckedFromShoppingList();
-    await _refresh();
-    messenger.showSnackBar(SnackBar(
-      content: Text(removed == 1 ? '1 produit retiré de ta liste' : '$removed produits retirés de ta liste'),
-      duration: const Duration(seconds: 2),
-    ));
+  Future<void> _removeChecked() {
+    final removed = _list.where((item) => item.checked).length;
+    return _removeWithUndo(
+      removed == 1 ? '1 produit retiré de ta liste' : '$removed produits retirés de ta liste',
+      () async {
+        await widget.repository.removeCheckedFromShoppingList();
+      },
+    );
   }
 
   /// « Je suis chez… » : les magasins où la liste a des prix d'abord
@@ -118,29 +134,7 @@ class _ShoppingListViewState extends State<ShoppingListView> {
     await widget.repository.setShoppingListByStore(byStore);
   }
 
-  Future<void> _clear() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.surfaceDark,
-        title: const Text('Vider la liste ?'),
-        content: const Text('Tous les produits de ta liste de courses seront retirés.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
-          FilledButton(
-            key: const ValueKey('confirm_clear_list'),
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Vider'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await widget.repository.clearShoppingList();
-      await _refresh();
-    }
-  }
+  Future<void> _clear() => _removeWithUndo('Liste vidée', widget.repository.clearShoppingList);
 
   @override
   Widget build(BuildContext context) {

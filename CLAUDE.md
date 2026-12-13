@@ -185,9 +185,10 @@ Règles de découpage :
 
 ### Stockage (Hive, `ScanRepository`)
 
-- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`, affichage « Par magasin » `shopping_list_by_store`, « Je suis chez X » `shopping_list_here` avec son jour), `product_categories`, `shopping_list` (`ShoppingListItem` avec sa case `checked`, clé = clé produit), `ticket_labels` (`StoredTicketLabel` : ligne de ticket validée → produit et contenance, clé = libellé normalisé par `normalizeForSearch`).
+- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeaux `demo_seeded` et `demo_kept`, affichage « Par magasin » `shopping_list_by_store`, « Je suis chez X » `shopping_list_here` avec son jour), `product_categories`, `shopping_list` (`ShoppingListItem` avec sa case `checked`, clé = clé produit), `ticket_labels` (`StoredTicketLabel` : ligne de ticket validée → produit et contenance, clé = libellé normalisé par `normalizeForSearch`).
 - Sérialisation en `Map`, sans `TypeAdapter` ni `build_runner`.
-- Données de démo injectées une seule fois (`demo_seeded`) ; `removeDemoData` ne retire que les sessions de démo.
+- Données de démo injectées une seule fois (`demo_seeded`) ; `removeDemoData` ne retire que les sessions de démo (`ScanSession.isDemo`, `demoSessionIds`). Séparées des vraies (v2.12.0) : tant qu'il n'y a qu'elles (`ScanSession.onlyDemo`), l'Accueil (carte « EXEMPLES ») et Produits (`_DemoBanner`) le disent ; dès qu'un vrai prix existe (`demoMixedWithReal`), `MainScreen._retireDemoIfRealPrices` (appelé par `_reloadSessions`, pas tant que le scanner est ouvert : `_scannerOpen`) les retire avec « Annuler », qui les garde ensuite (`keepDemoData`, `demo_kept`).
+- Suppressions annulables (v2.12.0) : `undoable(action)` copie les boîtes `scans`, `articles`, `shopping_list`, `settings`, `product_categories`, `ticket_labels`, exécute la suppression et ne retient que les entrées qu'elle a changées (`UndoableChange`) ; `undo` les remet sans toucher à ce qui a changé ailleurs entre-temps. Toute suppression passe par là et `showUndoSnackBar` (`lib/widgets/undo_snack_bar.dart` : 5 s, `persist: false` car un SnackBar avec action reste affiché sinon, marge au-dessus du bouton Scanner). Le rappel « Annuler » capture dépôt et rappels avant de quitter l'écran (la fiche se ferme après « Supprimer ce produit »). Seul « Tout supprimer » l'historique garde une question.
 - `saveScan` déplace les articles déjà rattachés à une autre session et supprime les sessions devenues vides.
 
 ### Produits, magasins, catégories
@@ -235,6 +236,8 @@ Règles de découpage :
 
 - Style : on garde l'identité visuelle (titres néon, verre dépoli, dégradés, `MagicButton`). Une proposition d'interface se montre avec les vrais composants (prototype Flutter et captures), pas en maquette plate.
 - Magasin : demandé au moment d'enregistrer le prix, pré-rempli ; vérifier un prix n'en a pas besoin.
+- Suppression : tout de suite, avec « Annuler » quelques secondes, jamais une question ; sauf « Tout supprimer » l'historique (question, puis « Annuler »). Décidé le 2026-12-13.
+- Exemples du premier lancement : signalés tant qu'ils sont seuls, retirés tout seuls au premier vrai prix (avec « Annuler »). Décidé le 2026-12-13.
 - Caméra : allumée au tap sur Scanner, jamais à l'ouverture de l'app.
 - Hors périmètre : distance et carte des magasins, disponibilité, avis, recommandations « IA », alertes push, favoris, compte utilisateur.
 
@@ -242,7 +245,7 @@ Règles de découpage :
 
 - Recherche de l'onglet Produits : en bas (sous le pouce) ; à remonter si l'usage le demande.
 - Catégories Open Food Facts sans nom français ni nom français de catégorie parente : affichées en anglais (« Confectionary based spreads »).
-- Données de démo : un seul produit relevé dans deux magasins, donc pas de conclusion du panier.
+- Données de démo : un seul produit relevé dans deux magasins, donc pas de conclusion du panier. Leurs codes-barres sont de vrais EAN (celui du « Pain de Mie » est celui du Nutella) : sans importance maintenant qu'elles partent au premier vrai prix.
 - Scan en rayon jamais essayé avec la caméra d'un vrai téléphone (le navigateur la bloque).
 
 ### Tests
@@ -251,6 +254,7 @@ Règles de découpage :
 - `test/flutter_test_config.dart` fige la date du jour (`appNow` = 1/12/2026) : l'âge des prix ne dépend pas du jour où les tests tournent.
 - Tests avec Hive réel : les écritures se font dans `tester.runAsync` (sinon le `Hive.deleteFromDisk` du `tearDown` bloque). Une feuille dont le choix écrit dans Hive s'ouvre avec `await tester.runAsync(() => tester.tap(...))` : la suite de l'action tourne là où la feuille a été ouverte. Garder les tests d'app complète et ceux du dépôt réel dans des fichiers séparés.
 - `MagicButton` s'anime en continu : ne jamais utiliser `pumpAndSettle` sur un écran qui en contient un.
+- « Annuler » d'un SnackBar écrit dans Hive : le toucher avec `await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('undo_action'))))`, puis laisser finir les écritures.
 
 ---
 
@@ -266,7 +270,7 @@ Rassemblé à partir des propositions de plusieurs assistants, dédoublonné et 
 | v2.9.0 | Mieux choisir : pour un Nutri-Score D ou E, 3 équivalents de la même catégorie mieux notés d'au moins une lettre (ceux du foyer avec leur prix, puis Open Food Facts, « prix pas encore relevé », + Ma liste), sur la fiche et en court sur le Résultat du scan | ✅ fait |
 | v2.10.0 | Ma liste en magasin : cases à cocher, « Retirer les cochés », vue « Par magasin », « Je suis chez X », coche automatique au scan | ✅ fait |
 | v2.11.0 | Le ticket qui apprend : associations ligne de ticket → produit et contenances retenues | ✅ fait |
-| v2.12.0 | Confiance : suppression immédiate avec « Annuler » quelques secondes, données de démo séparées des vraies | ⏳ |
+| v2.12.0 | Confiance : suppression immédiate avec « Annuler » quelques secondes, données de démo séparées des vraies | ✅ fait |
 | v2.13.0 | Ton inflation : évolution du panier habituel par magasin sur 3 mois | ⏳ |
 
 Seuils retenus : prix ancien après 60 jours ; garde-fou au-delà de 30 % d'écart ; équivalents proposés à partir d'un Nutri-Score D ou E.

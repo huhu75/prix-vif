@@ -158,16 +158,18 @@ void main() {
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('delete_product')));
       await _settle(tester);
-      expect(find.text('Supprimer « Lessive » ?'), findsOneWidget);
-      expect(find.textContaining('2 scans de ce produit seront retirés'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('confirm_delete_product')));
-      await _settle(tester);
-
+      // Tout de suite, sans question (v2.12.0)
       expect(repository.countProductArticles('faux'), 0);
       expect(changed, 1);
       expect(find.byType(ProductDetailScreen), findsNothing);
-      expect(find.textContaining('« Lessive » supprimé (2 scans)'), findsOneWidget);
+      expect(find.text('« Lessive » supprimé (2 prix)'), findsOneWidget);
+
+      // « Annuler » remet les deux prix, fiche fermée ou non
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('undo_action'))));
+      await _settle(tester);
+      expect(repository.countProductArticles('faux'), 2);
+      expect(changed, 2);
     });
 
     testWidgets('corriger le produit Open Food Facts depuis sa fiche', (tester) async {
