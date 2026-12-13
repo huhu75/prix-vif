@@ -11,6 +11,7 @@ import '../services/product_analysis_service.dart';
 import '../utils/unit_price.dart';
 import '../utils/price_format.dart';
 import 'category_screen.dart';
+import '../widgets/undo_snack_bar.dart';
 import '../widgets/article_edit_dialog.dart';
 import '../widgets/category_picker_sheet.dart';
 import '../widgets/contents_field.dart';
@@ -289,73 +290,41 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
+  /// Retire le magasin des prix de ce produit, avec « Annuler » (v2.12.0)
   Future<void> _handleStoreDeleted(String storeName) async {
-    // Supprimer le magasin du produit
-    try {
-      await widget.repository.removeStoreFromProduct(storeName, widget.productId);
-      
-      // Recharger l'analyse pour mettre à jour l'UI
-      await _loadAnalysis();
-      await widget.onChanged?.call();
-      
-      // Afficher un message de confirmation
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.green,
-            content: Text('« $storeName » retiré de ce produit'),
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('Erreur suppression magasin: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.red,
-            content: Text('Erreur lors de la suppression du magasin: $e'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    final change = await widget.repository.undoable(
+      () => widget.repository.removeStoreFromProduct(storeName, widget.productId),
+    );
+    await _loadAnalysis();
+    await widget.onChanged?.call();
+    showUndoSnackBar(messenger, '« $storeName » retiré de ce produit', onUndo: _undoFor(change));
   }
 
-  /// Supprime le produit (tous ses scans) après confirmation
-  Future<void> _deleteProduct() async {
-    final count = widget.repository.countProductArticles(widget.productId);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.surfaceDark,
-        title: Text('Supprimer « ${widget.productName} » ?'),
-        content: Text(
-          '$count scan${count > 1 ? 's' : ''} de ce produit ${count > 1 ? 'seront retirés' : 'sera retiré'} '
-          'de l\'historique et du tableau de bord. Tu ne pourras pas annuler.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Annuler')),
-          FilledButton(
-            key: const ValueKey('confirm_delete_product'),
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+  /// « Annuler » : remet ce qu'une suppression avait retiré, puis recharge
+  /// la fiche (si elle est encore ouverte) et l'app
+  Future<void> Function() _undoFor(UndoableChange change) {
+    final repository = widget.repository;
+    final onChanged = widget.onChanged;
+    return () async {
+      await repository.undo(change);
+      if (mounted) await _loadAnalysis();
+      await onChanged?.call();
+    };
+  }
 
+  /// Supprime le produit (tous ses prix) tout de suite, avec « Annuler »
+  /// quelques secondes (v2.12.0)
+  Future<void> _deleteProduct() async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final removed = await widget.repository.deleteProduct(widget.productId);
+    var removed = 0;
+    final change = await widget.repository.undoable(() async {
+      removed = await widget.repository.deleteProduct(widget.productId);
+    });
     await widget.onChanged?.call();
     navigator.pop(true);
-    messenger.showSnackBar(SnackBar(
-      content: Text('« ${widget.productName} » supprimé ($removed scan${removed > 1 ? 's' : ''})'),
-      duration: const Duration(seconds: 3),
-    ));
+    showUndoSnackBar(messenger, '« ${widget.productName} » supprimé ($removed prix)', onUndo: _undoFor(change));
   }
 
   /// Rattache le produit à une autre fiche Open Food Facts
@@ -446,14 +415,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         );
       }
     } else if (result is ArticleDeleted) {
-      await widget.repository.deleteArticle(item.id);
+      final messenger = ScaffoldMessenger.of(context);
+      final change = await widget.repository.undoable(() => widget.repository.deleteArticle(item.id));
       await _loadAnalysis();
       await widget.onChanged?.call();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Scan supprimé'), duration: Duration(seconds: 2)),
-        );
-      }
+      showUndoSnackBar(
+        messenger,
+        'Prix supprimé : ${formatEuros(item.price)}${item.storeName == null ? '' : ' chez ${item.storeName}'}',
+        onUndo: _undoFor(change),
+      );
     }
   }
 

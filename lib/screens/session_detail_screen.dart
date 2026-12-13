@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../models.dart';
 import '../services/scan_repository.dart';
+import '../widgets/undo_snack_bar.dart';
 import '../widgets/article_edit_dialog.dart';
 import '../widgets/price_card.dart';
 import '../widgets/magic_title.dart';
@@ -37,19 +38,31 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     final result = await showArticleEditDialog(context, item);
     if (result == null || !mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final onChanged = widget.onChanged;
+    final previous = session;
     final List<ScannedItem> items;
-    final String message;
+    UndoableChange? deletion;
     switch (result) {
       case ArticleUpdated(item: final updated):
         await repository.updateArticle(updated);
         items = [for (final i in session.items) i.id == updated.id ? updated : i];
-        message = 'Article modifié';
       case ArticleDeleted():
-        await repository.deleteArticle(item.id);
+        // Tout de suite, avec « Annuler » quelques secondes (v2.12.0)
+        deletion = await repository.undoable(() => repository.deleteArticle(item.id));
         items = session.items.where((i) => i.id != item.id).toList();
-        message = 'Article supprimé';
     }
     await widget.onChanged?.call();
+    if (deletion != null) {
+      final change = deletion;
+      showUndoSnackBar(messenger, 'Article supprimé : ${item.name}', onUndo: () async {
+        await repository.undo(change);
+        await onChanged?.call();
+        if (mounted) setState(() => session = previous);
+      });
+    } else {
+      messenger.showSnackBar(const SnackBar(content: Text('Article modifié'), duration: Duration(seconds: 2)));
+    }
     if (!mounted) return;
 
     if (items.isEmpty) {
@@ -67,9 +80,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
         type: session.type,
       );
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-    );
   }
 
   @override

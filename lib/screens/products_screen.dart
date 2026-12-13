@@ -181,6 +181,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
       appBar: appBar,
       body: Column(
         children: [
+          // Exemples du premier lancement : signalés (v2.12.0)
+          if (ScanSession.onlyDemo(widget.sessions)) const _DemoBanner(),
           _FilterChips(selected: _filter, counts: counts, onSelected: (f) => setState(() => _filter = f)),
           Expanded(
             child: switch (_filter) {
@@ -264,6 +266,38 @@ class _ProductsScreenState extends State<ProductsScreen> {
 }
 
 /// Puces Tous · En hausse · En baisse · Catégories, avec leur nombre
+/// Les produits affichés sont les exemples du premier lancement
+class _DemoBanner extends StatelessWidget {
+  const _DemoBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('products_demo_banner'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.warning.withValues(alpha: 0.45)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.info_outline, color: AppTheme.warning, size: 18),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Exemples : ils disparaissent dès ton premier prix enregistré',
+              style: TextStyle(color: AppTheme.textPrimary, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FilterChips extends StatelessWidget {
   final ProductsFilter selected;
   final Map<ProductsFilter, int> counts;

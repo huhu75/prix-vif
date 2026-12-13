@@ -143,6 +143,46 @@ void main() {
       await _settle(tester);
     }
 
+    testWidgets('vider la liste, retirer un produit : tout de suite, avec « Annuler » (v2.12.0)', (tester) async {
+      await tester.runAsync(() async {
+        await repository.addToShoppingList(productId: 'lait', name: 'Lait', barcode: 'lait');
+        await repository.addToShoppingList(productId: 'pain', name: 'Pain', barcode: 'pain');
+        await repository.addToShoppingList(productId: 'lessive', name: 'Lessive', barcode: 'lessive');
+      });
+      // Comme dans l'app : l'écran est reconstruit après chaque changement de la liste
+      await tester.pumpWidget(MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => MyListScreen(
+            sessions: _sessions(),
+            onProductTap: onProductTap,
+            repository: repository,
+            onListChanged: () async => setState(() {}),
+          ),
+        ),
+      ));
+      await _settle(tester);
+
+      // Une ligne : la corbeille, puis « Annuler »
+      await tapAndSettle(tester, 'list_remove_bc_lessive');
+      expect(repository.getShoppingList().length, 2);
+      expect(find.text('« Lessive » retiré de ta liste'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('undo_action'))));
+      await _settle(tester);
+      expect(repository.getShoppingList().length, 3);
+      expect(find.text('Ma liste (3)'), findsOneWidget);
+
+      // Vider : sans question, la liste disparaît, « Annuler » la remet
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('clear_list')), -200);
+      await tapAndSettle(tester, 'clear_list');
+      expect(repository.getShoppingList(), isEmpty);
+      expect(find.byKey(const ValueKey('shopping_list_view')), findsNothing, reason: 'liste vide : le panier habituel');
+      expect(find.text('Liste vidée'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('undo_action'))));
+      await _settle(tester);
+      expect(repository.getShoppingList().length, 3);
+      expect(find.text('Ma liste (3)'), findsOneWidget);
+    });
+
     testWidgets('case cochée : dans le caddie, puis « Retirer les cochés »', (tester) async {
       await fillList(tester);
       expect(find.byKey(const ValueKey('remove_checked')), findsNothing);

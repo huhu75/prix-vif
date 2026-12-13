@@ -86,6 +86,16 @@ class ScanRepository {
   /// Indique si des sessions de démo sont encore présentes
   bool get hasDemoData => ScanSession.demoSessionIds.any(_scansBox.containsKey);
 
+  static const String _demoKeptKey = 'demo_kept';
+
+  /// Les exemples ont été gardés (« Annuler » après leur retrait automatique) :
+  /// ils ne sont plus retirés tout seuls (v2.12.0)
+  bool get isDemoKept => _settingsBox.get(_demoKeptKey)?['value'] == true;
+
+  Future<void> keepDemoData() async {
+    await _settingsBox.put(_demoKeptKey, {'value': true});
+  }
+
   /// Supprime uniquement les sessions de démo (et leurs articles).
   /// Retourne le nombre de sessions supprimées.
   Future<int> removeDemoData() async {
@@ -1159,4 +1169,81 @@ class ScanRepository {
 
   /// Nombre de lignes de ticket retenues
   int get ticketLabelCount => _isInitialized ? _ticketLabelsBox.length : 0;
+
+  // ==========================================
+  // Annuler une suppression (v2.12.0)
+  // ==========================================
+
+  /// Boîtes que les suppressions modifient (relevés, liste, réglages des
+  /// magasins, catégories, lignes de ticket retenues)
+  List<Box<Map>> get _undoableBoxes =>
+      [_scansBox, _articlesBox, _shoppingListBox, _settingsBox, _categoriesBox, _ticketLabelsBox];
+
+  /// Exécute [action] (une suppression) en notant ce qu'elle change, pour
+  /// pouvoir tout remettre avec [undo]. Seules les entrées modifiées par
+  /// [action] sont notées : ce qui change ensuite ailleurs n'est pas touché.
+  Future<UndoableChange> undoable(Future<void> Function() action) async {
+    final boxes = _undoableBoxes;
+    final before = [for (final box in boxes) _copyBox(box)];
+    await action();
+    final entries = <(Box<Map>, dynamic, Map?)>[];
+    for (var i = 0; i < boxes.length; i++) {
+      final box = boxes[i];
+      final old = before[i];
+      for (final entry in old.entries) {
+        final now = box.get(entry.key);
+        if (now == null || !_sameValue(now, entry.value)) entries.add((box, entry.key, entry.value));
+      }
+      for (final key in box.keys) {
+        if (!old.containsKey(key)) entries.add((box, key, null));
+      }
+    }
+    return UndoableChange._(entries);
+  }
+
+  /// Remet ce que [change] avait retiré ou modifié
+  Future<void> undo(UndoableChange change) async {
+    for (final (box, key, value) in change._entries) {
+      if (value == null) {
+        await box.delete(key);
+      } else {
+        await box.put(key, value);
+      }
+    }
+  }
+
+  static Map<dynamic, Map> _copyBox(Box<Map> box) => {
+        for (final key in box.keys)
+          if (box.get(key) case final value?) key: _copyValue(value) as Map,
+      };
+
+  static Object? _copyValue(Object? value) => switch (value) {
+        Map() => {for (final e in value.entries) e.key: _copyValue(e.value)},
+        List() => [for (final v in value) _copyValue(v)],
+        _ => value,
+      };
+
+  static bool _sameValue(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      return a.length == b.length && a.keys.every((k) => b.containsKey(k) && _sameValue(a[k], b[k]));
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_sameValue(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+}
+
+/// Une suppression qu'on peut annuler (voir [ScanRepository.undoable])
+class UndoableChange {
+  final List<(Box<Map>, dynamic, Map?)> _entries;
+
+  const UndoableChange._(this._entries);
+
+  /// La suppression n'a rien changé
+  bool get isEmpty => _entries.isEmpty;
 }

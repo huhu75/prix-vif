@@ -8,6 +8,15 @@
 
 ## 📋 Historique des versions
 
+### v2.12.0 — 2026-12-13 — Confiance : « Annuler » plutôt qu'une question, exemples séparés
+
+- **Modifié** : **les suppressions se font tout de suite, avec « Annuler » pendant 5 secondes**, au lieu d'une question qui fait peur (« Tu ne pourras pas annuler ») : supprimer un produit, un prix, une session ou un article d'un ticket, retirer un magasin d'un produit ou de Mes magasins, vider Ma liste, retirer un produit ou les cochés de la liste, retirer les exemples. Un tap de moins, et un tap sur **Annuler** remet tout (prix, sessions, liste, magasins) ; « C'est annulé » le confirme. Le message passe au-dessus du bouton Scanner (`showUndoSnackBar`, `lib/widgets/undo_snack_bar.dart`)
+- **Modifié** : **« Tout supprimer »** (l'historique entier) garde sa question, la seule, puis propose aussi « Annuler »
+- **Ajouté** : `ScanRepository.undoable` note ce qu'une suppression change (relevés, liste, réglages des magasins, catégories, lignes de ticket retenues) et `undo` le remet ; ce qui a changé ailleurs entre-temps (un nouveau prix, une correction) est gardé
+- **Ajouté** : **les exemples du premier lancement sont signalés** : carte « EXEMPLES · Scanne ton premier produit » en haut de l'Accueil et bandeau dans Produits, « Ils disparaissent dès ton premier prix enregistré »
+- **Modifié** : **les exemples ne se mélangent plus à tes vrais prix** : dès le premier vrai prix (scan, ticket, prix ajouté), ils sont retirés tout seuls, avec « Exemples retirés : place à tes vrais prix » et « Annuler » (qui les garde ensuite, `demo_kept`). Une base déjà mélangée est nettoyée au lancement suivant. Au scanner, le retrait attend le retour à l'app, pour ne pas couvrir « Annuler le dernier »
+- **Ajouté** : tests `test/services/undo_test.dart` (produit, session, « Tout supprimer », liste, magasin annulés ; changements d'ailleurs gardés ; exemples seuls ou mêlés), `test/screens/demo_separation_test.dart` (app entière : exemples signalés, retirés au premier vrai prix, gardés après « Annuler »), Ma liste (corbeille et Vider annulés) ; tests de la fiche produit, d'un magasin et de la correction d'un article mis à jour
+
 ### v2.11.0 — 2026-12-13 — Le ticket qui apprend
 
 - **Ajouté** : **le ticket retient tes choix**. À l'import d'un ticket, chaque ligne validée (« LAIT DEMI ECR LACTEL ») est retenue avec le produit qui lui a été associé et sa contenance. Au ticket suivant, la même ligne retrouve ce produit tout de suite, sans chercher sur Open Food Facts : elle porte **« Déjà vu »**, et l'en-tête de la confirmation dit « 3 lignes reconnues grâce à tes tickets précédents ». Libellés comparés sans accents, majuscules ni ponctuation (box Hive `ticket_labels`, `StoredTicketLabel` ; `TicketMatcher`, `lib/services/ticket_matcher.dart`)
@@ -463,7 +472,7 @@
 - **Raccourcis de catégorie** (dès 3 catégories connues) : un rond par catégorie, qui ouvre Produits filtré sur cette catégorie
 - **Ton panier est moins cher chez …** (dès 3 produits relevés dans les deux magasins) : le magasin le moins cher pour tes courses habituelles et l'économie sur ces mêmes produits ; un tap ouvre le détail (onglet Ma liste)
 - **Où économiser** : les produits pour lesquels changer de magasin rapporte le plus
-- Tant que rien n'a été scanné : une invitation à scanner un premier produit (ou un ticket)
+- Tant que rien n'a été scanné : une invitation à scanner un premier produit (ou un ticket). Au tout premier lancement, l'app montre des **exemples**, signalés comme tels ; ils disparaissent dès ton premier prix enregistré (avec « Annuler »)
 - **Tes derniers scans** : chaque produit avec son prix, son magasin et une pastille « Meilleur prix » ou « +0,14 € » s'il est moins cher ailleurs
 - **Ce qui a augmenté** depuis ton achat précédent ; toucher un produit ouvre sa fiche
 
@@ -505,7 +514,8 @@
 - **Mes magasins** : ajouter un magasin, le renommer partout (produits, tickets, scanner) ou le retirer de la liste (les prix déjà relevés restent)
 - **Exporter mes relevés** : un fichier CSV lisible dans Excel / Numbers, envoyé par e-mail, Drive ou enregistré dans Fichiers
 - **Lecture des tickets (clé Mistral)** : saisir la clé API utilisée pour lire les tickets
-- **Retirer les données de démo** (ne supprime que les sessions d'exemple, injectées au tout premier lancement)
+- **Retirer les données de démo** (ne supprime que les sessions d'exemple, injectées au tout premier lancement ; elles partent aussi toutes seules au premier vrai prix)
+- **Supprimer sans peur** (v2.12.0) : partout, une suppression se fait tout de suite et un tap sur **Annuler** (5 secondes) remet tout ; seul « Tout supprimer » l'historique demande encore confirmation
 
 ### 📱 Mode Hors-Ligne
 - Détection automatique de la connectivité réseau
@@ -680,6 +690,7 @@ prix_vif/
 │       ├── store_prices_card.dart    # Comparatif des magasins d'un produit connu (au scan)
 │       ├── app_nav_bar.dart          # Barre du bas : 4 onglets et bouton Scanner central
 │       ├── article_edit_dialog.dart  # Correction / suppression d'un article enregistré
+│       ├── undo_snack_bar.dart       # Message « Annuler » après une suppression (5 secondes)
 │       ├── off_match_sheet.dart       # Choix d'une autre fiche Open Food Facts pour un produit
 │       ├── magic_button.dart         # Boutons animés
 │       ├── nav_buttons.dart          # Bouton Retour et boutons ronds des barres d'app
@@ -839,6 +850,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 13 Décembre 2026 (v2.11.0 — voir Historique des versions)*
+*Dernière mise à jour : 13 Décembre 2026 (v2.12.0 — voir Historique des versions)*
 *Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV, suppressions immédiates avec « Annuler », exemples du premier lancement signalés puis retirés au premier vrai prix ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*

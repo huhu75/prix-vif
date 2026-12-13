@@ -116,7 +116,18 @@ class ScanSession {
   });
 
   /// Identifiants des sessions de démo (pour pouvoir les retirer)
-  static Set<String> get demoSessionIds => demoSessions.map((s) => s.id).toSet();
+  static final Set<String> demoSessionIds = demoSessions.map((s) => s.id).toSet();
+
+  /// Session d'exemple, injectée au premier lancement
+  bool get isDemo => demoSessionIds.contains(id);
+
+  /// Rien que des exemples : aucun vrai prix relevé (v2.12.0)
+  static bool onlyDemo(Iterable<ScanSession> sessions) =>
+      sessions.isNotEmpty && sessions.every((s) => s.isDemo);
+
+  /// Des exemples mêlés à de vrais prix : les exemples sont à retirer (v2.12.0)
+  static bool demoMixedWithReal(Iterable<ScanSession> sessions) =>
+      sessions.any((s) => s.isDemo) && sessions.any((s) => !s.isDemo);
 
   // Donnees fake pour la demo
   static List<ScanSession> get demoSessions => [

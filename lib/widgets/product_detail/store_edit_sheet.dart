@@ -31,7 +31,7 @@ class StoreLastPriceEdit extends StoreEditAction {
   const StoreLastPriceEdit();
 }
 
-/// Retirer ce magasin des scans de ce produit (confirmé dans la feuille)
+/// Retirer ce magasin des scans de ce produit (tout de suite, avec « Annuler »)
 class StoreRemoved extends StoreEditAction {
   const StoreRemoved();
 }
@@ -94,7 +94,6 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
 
   /// `true` : renommer le magasin partout ; `false` : ce produit seulement
   bool _everywhere = false;
-  bool _confirmRemove = false;
 
   @override
   void dispose() {
@@ -273,49 +272,18 @@ class _StoreEditSheetState extends State<_StoreEditSheet> {
                 onTap: () => Navigator.of(context).pop(const StoreLastPriceEdit()),
               ),
               if (widget.canRemove)
-                _confirmRemove
-                    ? Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.error.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppTheme.error.withValues(alpha: 0.4)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'Les $scans scan${scans > 1 ? 's' : ''} de ce produit chez ${widget.storeName} '
-                              'n\'auront plus de magasin. Les prix restent dans l\'historique.',
-                              style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textPrimary),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                  onPressed: () => setState(() => _confirmRemove = false),
-                                  child: const Text('Annuler'),
-                                ),
-                                const SizedBox(width: 8),
-                                FilledButton(
-                                  key: const ValueKey('store_edit_confirm_remove'),
-                                  style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-                                  onPressed: () => Navigator.of(context).pop(const StoreRemoved()),
-                                  child: const Text('Retirer'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListTile(
-                        key: const ValueKey('store_edit_remove'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.remove_circle_outline, color: AppTheme.error),
-                        title: const Text('Retirer ce magasin du produit', style: TextStyle(color: AppTheme.error)),
-                        onTap: () => setState(() => _confirmRemove = true),
-                      ),
+                // Tout de suite, avec « Annuler » quelques secondes (v2.12.0)
+                ListTile(
+                  key: const ValueKey('store_edit_remove'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.remove_circle_outline, color: AppTheme.error),
+                  title: const Text('Retirer ce magasin du produit', style: TextStyle(color: AppTheme.error)),
+                  subtitle: Text(
+                    'Les prix restent, sans magasin',
+                    style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textSecondary),
+                  ),
+                  onTap: () => Navigator.of(context).pop(const StoreRemoved()),
+                ),
             ],
           ),
         ),

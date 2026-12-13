@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/magic_button.dart';
 import '../widgets/magic_title.dart';
 import '../widgets/nav_buttons.dart';
+import '../widgets/undo_snack_bar.dart';
 
 class StoresScreen extends StatefulWidget {
   final ScanRepository repository;
@@ -89,9 +90,17 @@ class _StoresScreenState extends State<StoresScreen> {
       await _changed();
       _toast('« $store » renommé en « $name » ($renamed prix)');
     } else if (choice == 'remove') {
-      await _repo.removeStore(store);
+      // Tout de suite, avec « Annuler » (v2.12.0)
+      final messenger = ScaffoldMessenger.of(context);
+      final repository = _repo;
+      final onChanged = widget.onChanged;
+      final change = await repository.undoable(() => repository.removeStore(store));
       await _changed();
-      _toast('« $store » retiré de la liste');
+      showUndoSnackBar(messenger, '« $store » retiré de la liste', onUndo: () async {
+        await repository.undo(change);
+        await onChanged?.call();
+        if (mounted) setState(() {});
+      });
     }
   }
 
