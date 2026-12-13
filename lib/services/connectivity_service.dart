@@ -5,6 +5,7 @@ import '../models.dart';
 import '../models/hive_models.dart';
 import 'open_food_facts_service.dart';
 import 'scan_repository.dart';
+import 'ticket_matcher.dart';
 import '../utils/unit_price.dart';
 import 'dart:convert';
 
@@ -146,21 +147,25 @@ class ConnectivityService with WidgetsBindingObserver {
       final articlesJson = jsonData['articles'] as List<dynamic>? ?? [];
       
       final List<ScannedItem> items = [];
-      
+      // Lignes déjà validées sur un ticket précédent d'abord (v2.11.0)
+      final matcher = TicketMatcher(
+        repository: _repository,
+        sessions: await _repository!.getAllScans(),
+        searchByName: _offService!.searchByNameWithTwoPasses,
+      );
+
       for (final articleJson in articlesJson) {
         final article = articleJson as Map<String, dynamic>;
         final name = article['nom'] as String? ?? 'Produit inconnu';
         final price = (article['prix'] as num? ?? 0).toDouble();
         final quantity = article['quantite'] as num?;
         
-        // Rechercher sur OFF
-        final products = await _offService!.searchByNameWithTwoPasses(name);
-        
-        final product = products.isNotEmpty ? products.first : null;
+        final line = await matcher.matchLine(rawName: name, price: price, quantity: quantity?.toDouble() ?? 1);
+        final product = line.matchedProduct;
         final lineQuantity = ticketLineQuantity(
-          count: quantity?.toDouble() ?? 1,
-          packQuantity: product?.quantity,
-          packUnit: product?.unit,
+          count: line.quantity,
+          packQuantity: line.hasContents ? line.contentsQuantity : null,
+          packUnit: line.hasContents ? line.contentsUnit : null,
         );
 
         final item = ScannedItem(
@@ -171,7 +176,7 @@ class ConnectivityService with WidgetsBindingObserver {
           quantity: lineQuantity.quantity,
           unit: lineQuantity.unit,
           scanDate: DateTime.now(),
-          barcode: product?.barcode,
+          barcode: (product?.barcode.trim().isEmpty ?? true) ? null : product!.barcode.trim(),
           imageUrl: product?.imageUrl,
           storeName: pendingScan.storeName,
           nutriscore: product?.nutriscore,

@@ -8,6 +8,16 @@
 
 ## 📋 Historique des versions
 
+### v2.11.0 — 2026-12-13 — Le ticket qui apprend
+
+- **Ajouté** : **le ticket retient tes choix**. À l'import d'un ticket, chaque ligne validée (« LAIT DEMI ECR LACTEL ») est retenue avec le produit qui lui a été associé et sa contenance. Au ticket suivant, la même ligne retrouve ce produit tout de suite, sans chercher sur Open Food Facts : elle porte **« Déjà vu »**, et l'en-tête de la confirmation dit « 3 lignes reconnues grâce à tes tickets précédents ». Libellés comparés sans accents, majuscules ni ponctuation (box Hive `ticket_labels`, `StoredTicketLabel` ; `TicketMatcher`, `lib/services/ticket_matcher.dart`)
+- **Ajouté** : **la contenance de chaque ligne** dans la confirmation du ticket (« 1 L », « 500 g »), ou **« + Contenance »** pour la saisir en un tap (quantité + unité, sans lettres à taper). Elle vient de ce que le foyer connaît du produit (contenance corrigée comprise), sinon de la fiche Open Food Facts ; elle donne le prix au kg / L de la ligne et est retenue pour le ticket suivant, même pour une ligne sans fiche (« BAGUETTE TRADI », 250 g)
+- **Ajouté** : **« Associer un produit »** propose d'abord **tes produits** (ceux déjà relevés, avec leur meilleur prix), puis Open Food Facts : une ligne de ticket se rattache à un produit du foyer, même sans code-barres, et rejoint ses prix
+- **Modifié** : une ligne importée sans fiche ni contenance oublie l'association retenue (elle avait été refusée) ; une ligne décochée ne change rien. **« Pas le bon produit ? »** sur la fiche corrige aussi les lignes de ticket retenues pour ce produit
+- **Modifié** : un ticket mis en attente hors-ligne profite aussi de la mémoire des lignes et des contenances à son import au retour du réseau
+- **Modifié** : `ExtractedTicketItem` passe dans `lib/models/extracted_ticket_item.dart` (avec sa contenance et l'indication « déjà vu ») ; `productFromKnown` (produit du foyer en fiche) est partagé entre le scanner et le ticket ; un produit du foyer sans code-barres s'importe sans code-barres vide
+- **Ajouté** : tests `test/services/ticket_matcher_test.dart` (libellés normalisés, ligne déjà vue sans appel réseau, contenance du foyer avant celle de la fiche, recherche indisponible, apprentissage à l'import, même clé produit au ticket suivant, correction par « Pas le bon produit ? », `productContents`) et `scan_widgets_test.dart` (« Déjà vu » et contenance retenue, « + Contenance » en un tap, tes produits d'abord dans « Associer un produit »)
+
 ### v2.10.0 — 2026-12-13 — Ma liste en magasin
 
 - **Ajouté** : une **case à cocher** devant chaque produit de Ma liste ; un produit coché passe barré dans **« Dans le caddie (N) »**, en bas de la liste, et revient d'un tap. La case est gardée (`ShoppingListItem.checked`)
@@ -469,6 +479,7 @@
 - **Bandeau « N prix enregistrés · Annuler le dernier »** en bas du scanner
 - **Magasins mémorisés** : le dernier magasin utilisé est pré-rempli à l'enregistrement ; un nouveau magasin rejoint la liste
 - **Capture photo** : Photographier un ticket de caisse via la galerie ou la caméra
+- **Le ticket qui apprend** (v2.11.0) : chaque ligne validée est retenue avec son produit et sa contenance ; au ticket suivant, elle est reconnue tout de suite (« Déjà vu »). Dans la confirmation, la contenance de chaque ligne s'ajoute en un tap, et « Associer un produit » propose tes produits avant Open Food Facts
 - **Compression d'image** : Réduction automatique des images à 1024px max, JPEG 80% avec affichage des gains de taille
 - **Sauvegarde automatique après chaque scan**
 
@@ -499,7 +510,7 @@
 ### 📱 Mode Hors-Ligne
 - Détection automatique de la connectivité réseau
 - **Stockage des scans** quand pas de réseau (image compressée + JSON Mistral + magasin sélectionné), une seule fois par ticket
-- **Traitement automatique** au retour du réseau : matching Open Food Facts et import du ticket sans feuille de confirmation
+- **Traitement automatique** au retour du réseau : lignes déjà vues sur un ticket précédent, sinon matching Open Food Facts, et import du ticket sans feuille de confirmation
 - Notifications utilisateur pour les scans en attente
 
 ---
@@ -616,6 +627,7 @@ prix_vif/
 │   ├── main.dart                     # Point d'entrée + navigation
 │   ├── models.dart                  # Modèles de données (ScannedItem, ScanSession)
 │   ├── models/hive_models.dart      # Modèles Hive pour persistance
+│   ├── models/extracted_ticket_item.dart # Ligne de ticket à confirmer (produit associé, contenance, déjà vue)
 │   ├── models/product_analysis_models.dart # Modèles d'analyse par produit (prix, magasins, similaires)
 │   ├── theme.dart                   # Thème moderne 2026
 │   │
@@ -640,6 +652,7 @@ prix_vif/
 │   │   ├── open_food_facts_service.dart # Service API Open Food Facts
 │   │   ├── mistral_service.dart     # Service API Mistral AI (vision)
 │   │   ├── connectivity_service.dart # Gestion réseau + mode hors-ligne
+│   │   ├── ticket_matcher.dart      # Le ticket qui apprend : lignes déjà vues, contenances, mémoire à l'import
 │   │   ├── csv_export.dart          # Export CSV + feuille de partage
 │   │   └── product_analysis_service.dart # Données de la fiche produit (historique, magasins, similaires, OFF)
 │   │
@@ -735,9 +748,10 @@ prix_vif/
 4. **Compression automatique** : L'image est réduite à max 1024px, JPEG 80%
 5. Les gains de compression s'affichent (ex: 5 Mo → 500 Ko)
 6. **Extraction Mistral AI** : Les articles sont extraits via l'API de vision
-7. **Matching Open Food Facts** : Chaque article est associé à un produit OFF (avec confirmation utilisateur). La recherche se fait en 3 passes : nom complet, puis nom nettoyé avec les abréviations du ticket développées (LESS → lessive), puis avec un ou deux mots en moins
-8. **Magasin du ticket** : il se choisit dans la confirmation des articles (le dernier utilisé est déjà rempli)
-9. **Persistance automatique** : La session complète est sauvegardée en base
+7. **Lignes déjà vues** : une ligne validée sur un ticket précédent retrouve son produit et sa contenance tout de suite (« Déjà vu »), sans recherche
+8. **Matching Open Food Facts** : Chaque autre article est associé à un produit OFF (avec confirmation utilisateur). La recherche se fait en 3 passes : nom complet, puis nom nettoyé avec les abréviations du ticket développées (LESS → lessive), puis avec un ou deux mots en moins. **Associer un produit** propose d'abord tes produits, puis Open Food Facts ; **+ Contenance** ajoute la contenance d'une ligne en un tap
+9. **Magasin du ticket** : il se choisit dans la confirmation des articles (le dernier utilisé est déjà rempli)
+10. **Persistance automatique** : La session complète est sauvegardée en base, et les lignes validées sont retenues pour le ticket suivant
 
 ### 🏷️ Comparer les prix
 - **Produits** (barre du bas) : tous tes produits avec leur meilleur prix ; la recherche en bas retrouve un produit par son nom, sa marque, sa catégorie ou un magasin ; les puces **En hausse** et **En baisse** montrent ce qui a changé, **Catégories** compare les marques au kg / L
@@ -825,6 +839,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 13 Décembre 2026 (v2.10.0 — voir Historique des versions)*
+*Dernière mise à jour : 13 Décembre 2026 (v2.11.0 — voir Historique des versions)*
 *Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*

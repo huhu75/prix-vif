@@ -6,6 +6,7 @@ import '../models.dart';
 import '../models/hive_models.dart';
 import '../models/product_category.dart';
 import '../utils/dates.dart';
+import '../utils/product_search.dart';
 import '../utils/unit_price.dart';
 
 // ===================================================
@@ -24,6 +25,7 @@ class ScanRepository {
   static const String _settingsBoxName = 'settings';
   static const String _categoriesBoxName = 'product_categories';
   static const String _shoppingListBoxName = 'shopping_list';
+  static const String _ticketLabelsBoxName = 'ticket_labels';
 
   late Box<Map> _scansBox;
   late Box<Map> _articlesBox;
@@ -37,6 +39,7 @@ class ScanRepository {
 
   /// Liste de courses (v2.5.0), clé = clé produit
   late Box<Map> _shoppingListBox;
+  late Box<Map> _ticketLabelsBox;
 
   bool _isInitialized = false;
   final Completer<void> _ready = Completer<void>();
@@ -56,6 +59,7 @@ class ScanRepository {
     _settingsBox = await Hive.openBox<Map>(_settingsBoxName);
     _categoriesBox = await Hive.openBox<Map>(_categoriesBoxName);
     _shoppingListBox = await Hive.openBox<Map>(_shoppingListBoxName);
+    _ticketLabelsBox = await Hive.openBox<Map>(_ticketLabelsBoxName);
 
     _isInitialized = true;
 
@@ -914,7 +918,53 @@ class ScanRepository {
         ).toMap(),
       );
     }
+    await _rematchTicketLabels(
+      productId,
+      name: name,
+      brand: brand,
+      barcode: barcode,
+      imageUrl: imageUrl,
+      nutriscore: nutriscore,
+      categories: categories,
+      packQuantity: packQuantity,
+      packUnit: packUnit,
+    );
     return articles.length;
+  }
+
+  /// « Pas le bon produit » corrige aussi les lignes de ticket retenues pour
+  /// ce produit : le ticket suivant prend le bon (v2.11.0)
+  Future<void> _rematchTicketLabels(
+    String productId, {
+    required String name,
+    String? brand,
+    String? barcode,
+    String? imageUrl,
+    String? nutriscore,
+    List<String>? categories,
+    double? packQuantity,
+    String? packUnit,
+  }) async {
+    final entries = _ticketLabelsBox.toMap().entries.where((e) => _matchesProduct(e.value, productId)).toList();
+    for (final entry in entries) {
+      final label = StoredTicketLabel.fromMap(entry.value);
+      final hasPack = packUnit != null && packUnit.trim().isNotEmpty;
+      await _ticketLabelsBox.put(
+        entry.key,
+        StoredTicketLabel(
+          label: label.label,
+          barcode: barcode?.trim() ?? '',
+          name: name,
+          brand: brand,
+          imageUrl: imageUrl,
+          nutriscore: nutriscore,
+          categories: categories ?? const [],
+          quantity: hasPack ? packQuantity : null,
+          unit: hasPack ? packUnit.trim() : null,
+          learnedAt: label.learnedAt,
+        ).toMap(),
+      );
+    }
   }
 
   /// Quantité et unité d'un article pour une contenance [packQuantity]
@@ -1077,4 +1127,36 @@ class ScanRepository {
       await _settingsBox.put(_listHereKey, {'name': store, 'day': appNow().toIso8601String()});
     }
   }
+
+  // ==========================================
+  // Le ticket qui apprend (v2.11.0)
+  // ==========================================
+
+  /// Clé d'un libellé de ticket : sans accents, ponctuation ni majuscules
+  static String ticketLabelKey(String rawName) => normalizeForSearch(rawName);
+
+  /// Le produit associé à cette ligne de ticket sur un ticket précédent
+  StoredTicketLabel? getTicketLabel(String rawName) {
+    if (!_isInitialized) return null;
+    final key = ticketLabelKey(rawName);
+    if (key.isEmpty) return null;
+    final raw = _ticketLabelsBox.get(key);
+    return raw == null ? null : StoredTicketLabel.fromMap(raw);
+  }
+
+  /// Retient le produit (et la contenance) d'une ligne de ticket validée
+  Future<void> rememberTicketLabel(StoredTicketLabel label) async {
+    final key = ticketLabelKey(label.label);
+    if (key.isEmpty) return;
+    await _ticketLabelsBox.put(key, label.toMap());
+  }
+
+  /// Oublie une ligne de ticket (importée sans fiche)
+  Future<void> forgetTicketLabel(String rawName) async {
+    final key = ticketLabelKey(rawName);
+    if (key.isNotEmpty) await _ticketLabelsBox.delete(key);
+  }
+
+  /// Nombre de lignes de ticket retenues
+  int get ticketLabelCount => _isInitialized ? _ticketLabelsBox.length : 0;
 }

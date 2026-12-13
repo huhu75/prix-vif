@@ -287,6 +287,67 @@ class ShoppingListItem {
   );
 }
 
+// Table `ticket_labels` (v2.11.0) : le ticket qui apprend. Une ligne de ticket
+// validée (« LAIT DEMI ECR 1L ») et le produit qui lui a été associé, avec sa
+// contenance : le ticket suivant la reconnaît sans chercher sur Open Food
+// Facts. Clé = libellé normalisé (sans accents ni ponctuation).
+class StoredTicketLabel {
+  /// Libellé tel qu'il est écrit sur le ticket
+  final String label;
+
+  /// Code-barres du produit, vide pour un produit reconnu par son nom
+  final String barcode;
+  final String name;
+  final String? brand;
+  final String? imageUrl;
+  final String? nutriscore;
+  final List<String> categories;
+
+  /// Contenance d'un article (« 500 » « g »), `null` si inconnue
+  final double? quantity;
+  final String? unit;
+  final DateTime learnedAt;
+
+  const StoredTicketLabel({
+    required this.label,
+    this.barcode = '',
+    required this.name,
+    this.brand,
+    this.imageUrl,
+    this.nutriscore,
+    this.categories = const [],
+    this.quantity,
+    this.unit,
+    required this.learnedAt,
+  });
+
+  Map<String, dynamic> toMap() => {
+    'label': label,
+    'barcode': barcode,
+    'name': name,
+    'brand': brand,
+    'imageUrl': imageUrl,
+    'nutriscore': nutriscore,
+    'categories': categories,
+    'quantity': quantity,
+    'unit': unit,
+    'learnedAt': learnedAt.toIso8601String(),
+  };
+
+  factory StoredTicketLabel.fromMap(Map<dynamic, dynamic> map) => StoredTicketLabel(
+    label: map['label'] as String,
+    barcode: map['barcode'] as String? ?? '',
+    name: map['name'] as String,
+    brand: map['brand'] as String?,
+    imageUrl: map['imageUrl'] as String?,
+    nutriscore: map['nutriscore'] as String?,
+    categories: (map['categories'] as List?)?.cast<String>() ?? const [],
+    quantity: (map['quantity'] as num?)?.toDouble(),
+    unit: map['unit'] as String?,
+    learnedAt: DateTime.parse(map['learnedAt'] as String),
+  );
+}
+
 // Étape 5c — Table `pending_offline_scans` : scans en attente de matching OFF (hors-ligne)
 class PendingOfflineScan {
   final String id; // ID unique

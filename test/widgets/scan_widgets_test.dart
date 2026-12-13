@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prix_vif/analytics/analytics.dart';
 import 'package:prix_vif/models.dart';
 import 'package:prix_vif/services/open_food_facts_service.dart';
 import 'package:prix_vif/widgets/scan/scan_mode_selector.dart';
 import 'package:prix_vif/widgets/scan/store_picker_sheet.dart';
+import 'package:prix_vif/services/ticket_matcher.dart';
 import 'package:prix_vif/widgets/scan/ticket_confirmation_sheet.dart';
+
+import '../helpers/app_test_helpers.dart';
 
 /// Les boutons animés (MagicButton) tournent en boucle : pas de pumpAndSettle possible
 Future<void> _settle(WidgetTester tester) async {
@@ -104,6 +108,113 @@ void main() {
     await tester.tap(find.textContaining('IMPORTER 3 ARTICLES'));
     await _settle(tester);
     expect(result()!.every((i) => i.storeName == 'Lidl'), isTrue);
+  });
+
+  group('le ticket qui apprend (v2.11.0)', () {
+    setUp(useTallTestScreen);
+    tearDown(resetTestScreen);
+
+    final lait = OFFProduct(
+      barcode: '123',
+      name: 'Lait demi-écrémé',
+      brand: 'Lactel',
+      categories: const [],
+      quantity: 1,
+      unit: 'L',
+      allergens: const [],
+      nutrientLevels: const {},
+      nutriments: const {},
+      source: ticketMemorySource,
+    );
+    final baguette = KnownProduct(
+      key: productKeyFor(name: 'Baguette tradition', brand: null),
+      item: ScannedItem(id: 'b1', name: 'Baguette tradition', price: 1.2, scanDate: DateTime(2026, 11, 28), storeName: 'Lidl'),
+      cheapest: StorePrice('Lidl', 1.2, DateTime(2026, 11, 28)),
+      stores: const ['Lidl'],
+      lastDate: DateTime(2026, 11, 28),
+    );
+
+    List<ExtractedTicketItem> lines() => [
+          ExtractedTicketItem(
+            rawName: 'LAIT DEMI ECR',
+            price: 1.05,
+            quantity: 2,
+            matchedProduct: lait,
+            candidates: [lait],
+            learned: true,
+          ),
+          ExtractedTicketItem(rawName: 'BAGUETTE TRADI', price: 1.25, quantity: 1, candidates: const []),
+        ];
+
+    testWidgets('ligne reconnue et contenance retenue, contenance ajoutée en un tap', (tester) async {
+      final items = lines();
+      final result = await _openFrom<List<ScannedItem>>(
+        tester,
+        (context) => showModalBottomSheet<List<ScannedItem>>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => TicketConfirmationSheet(items: items, initialStore: 'Lidl', offService: OpenFoodFactsService()),
+        ),
+      );
+
+      expect(find.text('1 ligne reconnue grâce à tes tickets précédents'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ticket_learned_0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ticket_learned_1')), findsNothing);
+      expect(find.descendant(of: find.byKey(const ValueKey('ticket_contents_0')), matching: find.text('1 L')),
+          findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('ticket_contents_1')), matching: find.text('+ Contenance')),
+          findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ticket_contents_1')));
+      await _settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('contents_sheet_amount')), '250');
+      await tester.tap(find.byKey(const ValueKey('contents_sheet_unit_g')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('contents_sheet_save')));
+      await _settle(tester);
+      expect(find.descendant(of: find.byKey(const ValueKey('ticket_contents_1')), matching: find.text('250 g')),
+          findsOneWidget);
+
+      await tester.tap(find.textContaining('IMPORTER 2 ARTICLES'));
+      await _settle(tester);
+      final imported = result()!;
+      expect((imported[0].name, imported[0].quantity, imported[0].unit), ('Lait demi-écrémé', 2.0, 'x 1 L'));
+      expect((imported[1].name, imported[1].quantity, imported[1].unit), ('BAGUETTE TRADI', 250.0, 'g'));
+      expect((items[1].contentsQuantity, items[1].contentsUnit), (250.0, 'g'), reason: 'retenue au ticket suivant');
+    });
+
+    testWidgets('associer une ligne : les produits du foyer d\'abord, avec leur contenance', (tester) async {
+      final items = lines();
+      final result = await _openFrom<List<ScannedItem>>(
+        tester,
+        (context) => showModalBottomSheet<List<ScannedItem>>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => TicketConfirmationSheet(
+            items: items,
+            initialStore: 'Lidl',
+            offService: OpenFoodFactsService(),
+            knownProducts: [baguette],
+            contentsOf: (product) => product.name == 'Baguette tradition' ? (quantity: 250, unit: 'g') : null,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Associer un produit'));
+      await _settle(tester);
+      expect(find.text('TES PRODUITS'), findsOneWidget);
+      expect(find.text('1,20 € chez Lidl'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('ticket_known_${baguette.key}')));
+      await _settle(tester);
+
+      expect(find.descendant(of: find.byKey(const ValueKey('ticket_contents_1')), matching: find.text('250 g')),
+          findsOneWidget);
+      await tester.tap(find.textContaining('IMPORTER 2 ARTICLES'));
+      await _settle(tester);
+      final bread = result()![1];
+      expect((bread.name, bread.barcode, bread.quantity, bread.unit), ('Baguette tradition', null, 250.0, 'g'));
+      expect(productKeyOf(bread), baguette.key, reason: 'même produit que celui du foyer');
+    });
   });
 
   testWidgets('bascule code-barres / ticket', (tester) async {

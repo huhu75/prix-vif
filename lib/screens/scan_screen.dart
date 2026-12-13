@@ -15,6 +15,7 @@ import '../utils/price_format.dart';
 import '../services/open_food_facts_service.dart';
 import '../services/mistral_service.dart';
 import '../services/scan_repository.dart';
+import '../services/ticket_matcher.dart';
 import '../services/connectivity_service.dart';
 import '../services/camera_service.dart';
 import '../widgets/nav_buttons.dart';
@@ -248,7 +249,7 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         }
         if (product == null) {
           final known = knownProductFor(await _allSessions(), 'bc_${value.trim()}');
-          if (known != null && known.isNamed) product = _productFromKnown(known);
+          if (known != null && known.isNamed) product = productFromKnown(known);
         }
         return (barcode: value.trim(), product: product, name: null);
       });
@@ -277,7 +278,7 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         if (product.barcode case final barcode?) {
           await handleBarcode(barcode);
         } else {
-          await _runScan(() async => (barcode: '', product: _productFromKnown(product), name: null));
+          await _runScan(() async => (barcode: '', product: productFromKnown(product), name: null));
         }
       case LookupOffProduct(:final product):
         await _runScan(() async => (barcode: product.barcode.trim(), product: product, name: null));
@@ -380,23 +381,6 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       return const [];
     }
   }
-
-  /// Fiche d'un produit à partir des relevés du foyer (nom, marque,
-  /// contenance, photo et Nutri-Score du dernier relevé)
-  static OFFProduct _productFromKnown(KnownProduct known) => OFFProduct(
-        barcode: known.barcode ?? '',
-        name: known.name,
-        brand: known.item.brand ?? '',
-        nutriscore: known.item.nutriscore,
-        categories: known.item.categories ?? const [],
-        imageUrl: known.item.imageUrl,
-        quantity: known.quantity,
-        unit: known.unit,
-        allergens: const [],
-        nutrientLevels: const {},
-        nutriments: const {},
-        source: 'Tes relevés',
-      );
 
   /// Marque à enregistrer : `null` quand il n'y en a pas
   static String? _brandOf(OFFProduct? product) {
@@ -711,24 +695,18 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         return;
       }
 
-      // Rapprochement Open Food Facts de chaque article (nom complet, puis nettoyé)
-      final confirmationItems = <ExtractedTicketItem>[];
-      for (final article in extractionResult.articles) {
-        var candidates = <OFFProduct>[];
-        try {
-          candidates = await _offService.searchByNameWithTwoPasses(article.name);
-        } catch (e) {
-          debugPrint('⚠️ [ScanScreen] Erreur matching OFF pour ${article.name}: $e');
-        }
-        confirmationItems.add(ExtractedTicketItem(
-          rawName: article.name,
-          price: article.price,
-          quantity: article.quantity,
-          matchedProduct: candidates.isNotEmpty ? candidates.first : null,
-          candidates: candidates,
-          isSelected: true,
-        ));
-      }
+      // Chaque ligne : d'abord les lignes validées sur un ticket précédent,
+      // puis Open Food Facts (nom complet, puis nettoyé) — v2.11.0
+      final sessions = await _allSessions();
+      final matcher = TicketMatcher(
+        repository: widget.repository,
+        sessions: sessions,
+        searchByName: _offService.searchByNameWithTwoPasses,
+      );
+      final confirmationItems = <ExtractedTicketItem>[
+        for (final article in extractionResult.articles)
+          await matcher.matchLine(rawName: article.name, price: article.price, quantity: article.quantity),
+      ];
 
       if (!mounted) return;
       setState(() => _isLoadingProduct = false);
@@ -743,6 +721,8 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
           initialStore: _lastStore,
           knownStores: _knownStores,
           offService: _offService,
+          knownProducts: knownProducts(sessions),
+          contentsOf: matcher.contentsOf,
         ),
       );
       if (imported == null || imported.isEmpty) return;
@@ -759,6 +739,8 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
             type: 'ticket',
           ));
           if (store != null) await _rememberStore(store);
+          // Le ticket qui apprend : lignes validées retenues pour le suivant
+          await matcher.learn(confirmationItems);
           await widget.onScanSaved?.call();
         } catch (e) {
           debugPrint('⚠️ [4c] Erreur persistance session ticket: $e');
