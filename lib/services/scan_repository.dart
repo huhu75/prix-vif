@@ -174,6 +174,25 @@ class ScanRepository {
     await _settingsBox.put(_categoryLabelsKey, labels);
   }
 
+  static const String _frenchLabelsKey = 'category_labels_fr';
+
+  /// Les noms de catégorie enregistrés avant la v2.8.0 ont été traduits en français
+  bool get categoryLabelsInFrench => _settingsBox.get(_frenchLabelsKey)?['value'] == true;
+
+  Future<void> markCategoryLabelsInFrench() => _settingsBox.put(_frenchLabelsKey, {'value': true});
+
+  /// Renomme une catégorie pour tous ses produits (choisie à la main ou non)
+  Future<void> renameCategory(String categoryId, String label) async {
+    for (final entry in getAllProductCategories().entries) {
+      final category = entry.value;
+      if (category.id != categoryId || category.label == label) continue;
+      await _categoriesBox.put(
+        entry.key,
+        ProductCategory(id: category.id, label: label, manual: category.manual).toMap(),
+      );
+    }
+  }
+
   // ==========================================
   // Magasins
   // ==========================================
@@ -872,12 +891,7 @@ class ScanRepository {
         .map(StoredArticle.fromMap)
         .toList();
     for (final article in articles) {
-      // Nombre d'articles achetés sur cette ligne (pack « x … » ou unités d'un ticket)
-      final unit = article.unit?.trim();
-      final isPack = unit != null && unit.toLowerCase().startsWith('x ');
-      final isCount = unit == null || unit == 'unité';
-      final count = (isPack || isCount) ? (article.quantity ?? 1) : 1.0;
-      final lineQuantity = ticketLineQuantity(count: count, packQuantity: packQuantity, packUnit: packUnit);
+      final lineQuantity = _lineQuantity(article, packQuantity, packUnit);
 
       await _articlesBox.put(
         article.id,
@@ -898,6 +912,34 @@ class ScanRepository {
           scanId: article.scanId,
         ).toMap(),
       );
+    }
+    return articles.length;
+  }
+
+  /// Quantité et unité d'un article pour une contenance [packQuantity]
+  /// [packUnit] : le nombre d'articles d'une ligne (pack « x … » ou unités
+  /// d'un ticket) est conservé
+  static ({double? quantity, String? unit}) _lineQuantity(StoredArticle article, double? packQuantity, String? packUnit) {
+    final unit = article.unit?.trim();
+    final isPack = unit != null && unit.toLowerCase().startsWith('x ');
+    final isCount = unit == null || unit.isEmpty || unit == 'unité';
+    final count = (isPack || isCount) ? (article.quantity ?? 1) : 1.0;
+    return ticketLineQuantity(count: count, packQuantity: packQuantity, packUnit: packUnit);
+  }
+
+  /// Donne la contenance [quantity] [unit] (« 500 » « g ») à tous les articles
+  /// du produit, pour comparer ses prix au kg / L. Retourne le nombre d'articles modifiés.
+  Future<int> setProductContents(String productId, double quantity, String unit) async {
+    final articles = _articlesBox.values
+        .where((a) => _matchesProduct(a, productId))
+        .map(StoredArticle.fromMap)
+        .toList();
+    for (final article in articles) {
+      final lineQuantity = _lineQuantity(article, quantity, unit);
+      final map = article.toMap()
+        ..['quantity'] = lineQuantity.quantity
+        ..['unit'] = lineQuantity.unit;
+      await _articlesBox.put(article.id, map);
     }
     return articles.length;
   }

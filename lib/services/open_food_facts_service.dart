@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../analytics/healthier_equivalents.dart';
 import '../models/hive_models.dart';
 import 'scan_repository.dart';
 
@@ -236,6 +237,17 @@ class OFFProduct {
     }
     return null;
   }
+
+  /// Convertit cette fiche OFF en candidat pour les équivalents mieux notés
+  OffEquivalentCandidate toEquivalentCandidate() => OffEquivalentCandidate(
+        barcode: barcode,
+        name: name,
+        brand: brand,
+        nutriscore: nutriscore,
+        imageUrl: imageUrl,
+        quantity: quantity,
+        unit: unit,
+      );
 }
 
 /// Service d'interaction avec les APIs Open Food Facts et fallback
@@ -261,12 +273,20 @@ class OpenFoodFactsService {
     ),
   ];
 
+  /// Cache mémoire partagé des recherches par catégorie (la recherche OFF limite
+  /// le nombre d'appels par minute). Isolé automatiquement dès qu'un client ou
+  /// une liste de fournisseurs de test est fourni.
+  static final Map<String, List<OFFProduct>> _sharedCategoryCache = {};
+
   final http.Client _client;
   final List<OFFProviderConfig> providers;
 
   /// Attentes entre les nouveaux essais d'une recherche refusée pour surcharge
   /// (HTTP 503 / 429). Une liste vide désactive les nouveaux essais (tests).
   final List<Duration> retryDelays;
+
+  final Map<String, List<OFFProduct>> _categoryCache;
+  final Map<String, Future<List<OFFProduct>>> _inFlightCategorySearches = {};
 
   /// Repository optionnel pour le cache produits
   ScanRepository? _repository;
@@ -275,8 +295,21 @@ class OpenFoodFactsService {
     http.Client? httpClient,
     List<OFFProviderConfig>? providers,
     this.retryDelays = const [Duration(milliseconds: 1500), Duration(seconds: 3)],
+    Map<String, List<OFFProduct>>? categoryCache,
   })  : _client = httpClient ?? http.Client(),
-        providers = providers ?? defaultProviders;
+        providers = providers ?? defaultProviders,
+        _categoryCache = categoryCache ??
+            (httpClient == null && providers == null ? _sharedCategoryCache : {});
+
+  /// Vide le cache mémoire partagé des catégories (utile dans les tests)
+  static void clearCategoryCache() => _sharedCategoryCache.clear();
+
+  /// Produits de [categoryId] déjà en mémoire (sans appel réseau), ou `null`
+  List<OFFProduct>? cachedCategoryProducts(String categoryId) {
+    final cleanId = categoryId.trim().toLowerCase();
+    if (cleanId.isEmpty) return null;
+    return _categoryCache[cleanId];
+  }
 
   /// Injecte le repository pour activer le cache OFF
   void setRepository(ScanRepository repository) {
@@ -310,6 +343,8 @@ class OpenFoodFactsService {
           allergens: cached.allergens ?? [],
           nutrientLevels: cached.nutrientLevels ?? {},
           nutriments: cached.nutriments ?? {},
+          quantity: cached.quantity,
+          unit: cached.unit,
           source: 'Cache',
           categoryId: cached.categoryId,
         );
@@ -352,6 +387,8 @@ class OpenFoodFactsService {
                 nutrientLevels: product.nutrientLevels,
                 nutriments: product.nutriments,
                 categoryId: product.categoryId,
+                quantity: product.quantity,
+                unit: product.unit,
               ));
               print('Cache STORE pour EAN: $cleanBarcode (source: ${provider.name})');
             }
@@ -389,6 +426,9 @@ class OpenFoodFactsService {
       allergens: cached.allergens ?? [],
       nutrientLevels: cached.nutrientLevels ?? {},
       nutriments: cached.nutriments ?? {},
+      quantity: cached.quantity,
+      unit: cached.unit,
+      categoryId: cached.categoryId,
       source: 'Cache',
     );
   }
@@ -480,6 +520,9 @@ class OpenFoodFactsService {
                   allergens: best.allergens,
                   nutrientLevels: best.nutrientLevels,
                   nutriments: best.nutriments,
+                  categoryId: best.categoryId,
+                  quantity: best.quantity,
+                  unit: best.unit,
                 ));
                 print('Cache STORE (nom) pour: $cleanName → ${best.name} (source: ${provider.name})');
               }
@@ -551,6 +594,63 @@ class OpenFoodFactsService {
       return product == null ? [] : [product];
     }
     return searchByNameWithTwoPasses(text, cacheFirst: false);
+  }
+
+  /// Produits d'une catégorie Open Food Facts (`en:spreads`…) classés par
+  /// meilleur Nutri-Score. Les résultats sont gardés en mémoire par catégorie
+  /// pour ménager l'API (limitée à ~10 appels/min).
+  /// Lève [OFFSearchUnavailableException] si le réseau est indisponible.
+  Future<List<OFFProduct>> searchByCategory(String categoryId) {
+    final cleanId = categoryId.trim().toLowerCase();
+    if (cleanId.isEmpty || cleanId.startsWith('perso:') || providers.isEmpty) {
+      return Future.value(const []);
+    }
+    final cached = _categoryCache[cleanId];
+    if (cached != null) return Future.value(cached);
+    return _inFlightCategorySearches[cleanId] ??= _fetchCategoryProducts(cleanId);
+  }
+
+  Future<List<OFFProduct>> _fetchCategoryProducts(String cleanId) async {
+    try {
+      final provider = providers.first;
+      final base = Uri.parse(provider.searchBaseUrl);
+      final url = base.replace(queryParameters: {
+        ...base.queryParameters,
+        'tagtype_0': 'categories',
+        'tag_contains_0': 'contains',
+        'tag_0': cleanId,
+        'sort_by': 'nutriscore_score',
+        'page_size': '20',
+        'json': '1',
+        'fields': 'code,product_name,product_name_fr,product_name_en,brands,brand_owner,'
+            'nutriscore_grade,image_front_url,image_url,quantity,categories_tags,compared_to_category',
+      });
+      final response = await _getWithRetry(url);
+      if (response.statusCode != 200) {
+        throw OFFSearchUnavailableException(cleanId);
+      }
+      final data = jsonDecode(response.body);
+      final productsJson = data is Map ? data['products'] : null;
+      final products = <OFFProduct>[];
+      if (productsJson is List) {
+        for (final raw in productsJson) {
+          if (raw is! Map) continue;
+          final map = Map<String, dynamic>.from(raw);
+          final barcode = (map['code'] ?? map['_id'])?.toString().trim() ?? '';
+          if (barcode.isEmpty) continue;
+          products.add(OFFProduct.fromJson(barcode, {'product': map}, source: provider.name));
+        }
+      }
+      final result = List<OFFProduct>.unmodifiable(products);
+      _categoryCache[cleanId] = result;
+      return result;
+    } on OFFSearchUnavailableException {
+      rethrow;
+    } catch (_) {
+      throw OFFSearchUnavailableException(cleanId);
+    } finally {
+      _inFlightCategorySearches.remove(cleanId);
+    }
   }
 
   /// Termes génériques des tickets de caisse, retirés avant la recherche

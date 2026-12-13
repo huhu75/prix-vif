@@ -185,7 +185,8 @@ class _ListItemTile extends StatelessWidget {
                   Text(
                     cheapest == null
                         ? 'Aucun prix relevé'
-                        : 'moins cher : ${formatEuros(cheapest.value)} chez ${cheapest.key}',
+                        : 'moins cher : ${formatEuros(cheapest.value)} chez ${cheapest.key}'
+                              '${entry.cheapestUnitPrice == null ? '' : ' · ${entry.cheapestUnitPrice!.format()}'}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: cheapest == null ? AppTheme.textMuted : AppTheme.success,
                     ),

@@ -84,7 +84,9 @@ void main() {
     await tester.pump();
     expect(find.text('Bon prix ici'), findsOneWidget);
     expect(find.text('−0,46 € (−34 %) depuis le 22/11 ici'), findsOneWidget);
-    expect(find.text('0,89 €/L'), findsOneWidget);
+    // Prix au litre : sous le produit et sur la ligne du magasin dans le comparatif
+    expect(find.text('0,89 €/L'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('store_price_unit_Monoprix')), findsOneWidget);
 
     // −34 % par rapport au dernier relevé : le garde-fou fait confirmer
     await tester.tap(find.byKey(const ValueKey('scan_result_save')));
@@ -190,6 +192,60 @@ void main() {
     final saved = result() as ScanSaved;
     expect((saved.price, saved.product?.name, saved.product?.barcode), (2.10, 'Sablés de Retz', '999'));
     expect((saved.product?.quantity, saved.product?.unit), (250.0, 'g'));
+  });
+
+  testWidgets('produit connu sans contenance : « Ajouter la contenance », facultative, enregistrée avec le prix',
+      (tester) async {
+    final pasta = OFFProduct(
+      barcode: '456',
+      name: 'Coquillettes',
+      brand: 'Panzani',
+      categories: const [],
+      allergens: const [],
+      nutrientLevels: const {},
+      nutriments: const {},
+    );
+    final prices = ProductStorePrices(
+      productKey: 'bc_456',
+      productId: '456',
+      name: 'Coquillettes',
+      storePrices: [
+        StorePrice('Lidl', 0.90, DateTime(2026, 11, 20)),
+        StorePrice('Leclerc', 1.10, DateTime(2026, 11, 21)),
+      ],
+    );
+    final result = await open(
+      tester,
+      ScanResultScreen(barcode: '456', product: pasta, knownPrices: prices, initialStore: 'Leclerc'),
+    );
+
+    // Rien à remplir d'office : un lien seulement
+    expect(find.byKey(const ValueKey('scan_result_amount')), findsNothing);
+    expect(find.byKey(const ValueKey('store_price_unit_Lidl')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('scan_result_add_contents')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('scan_result_amount')), '500');
+    await tester.tap(find.byKey(const ValueKey('scan_result_unit_g')));
+    await tester.pump();
+
+    // Le comparatif passe au kg
+    expect(find.text('1,80 €/kg'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1,05');
+    await tester.pump();
+    expect(find.text('soit 2,10 €/kg'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+    await _settle(tester);
+    final saved = result() as ScanSaved;
+    expect((saved.price, saved.product?.name, saved.product?.barcode), (1.05, 'Coquillettes', '456'));
+    expect((saved.product?.quantity, saved.product?.unit), (500.0, 'g'));
+  });
+
+  testWidgets('produit connu avec sa contenance : pas de « Ajouter la contenance »', (tester) async {
+    await open(tester, ScanResultScreen(barcode: '123', product: _milk, knownPrices: _milkPrices));
+    expect(find.byKey(const ValueKey('scan_result_add_contents')), findsNothing);
+    expect(find.text('1 L'), findsOneWidget);
+    expect(find.byKey(const ValueKey('store_price_unit_Lidl')), findsOneWidget);
   });
 
   testWidgets('produit inconnu laissé sans nom : le prix s\'enregistre quand même', (tester) async {

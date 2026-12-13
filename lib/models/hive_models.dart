@@ -24,6 +24,10 @@ class CachedProduct {
   /// Catégorie de comparaison Open Food Facts (`compared_to_category`)
   final String? categoryId;
 
+  /// Contenance (« 500 » « g »), pour le prix au kg / L des scans servis par le cache
+  final double? quantity;
+  final String? unit;
+
   CachedProduct({
     required this.ean,
     required this.productName,
@@ -39,6 +43,8 @@ class CachedProduct {
     this.nutrientLevels,
     this.nutriments,
     this.categoryId,
+    this.quantity,
+    this.unit,
   });
 
   Map<String, dynamic> toMap() => {
@@ -56,6 +62,8 @@ class CachedProduct {
     'nutrientLevels': nutrientLevels,
     'nutriments': nutriments,
     'categoryId': categoryId,
+    'quantity': quantity,
+    'unit': unit,
   };
 
   factory CachedProduct.fromMap(Map<dynamic, dynamic> map) => CachedProduct(
@@ -73,6 +81,8 @@ class CachedProduct {
     nutrientLevels: (map['nutrientLevels'] as Map?)?.cast<String, String>(),
     nutriments: (map['nutriments'] as Map?)?.map((key, value) => MapEntry(key as String, (value as num).toDouble())),
     categoryId: map['categoryId'] as String?,
+    quantity: (map['quantity'] as num?)?.toDouble(),
+    unit: map['unit'] as String?,
   );
 }
 

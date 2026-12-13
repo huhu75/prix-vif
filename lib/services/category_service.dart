@@ -23,36 +23,98 @@ class CategoryService {
 
   /// Nom français d'une catégorie (« en:apple-juices » → « Jus de pomme »),
   /// demandé à la taxonomie du fournisseur [host] puis d'Open Food Facts et
-  /// mémorisé. Sans réponse, un libellé tiré de l'identifiant (non mémorisé,
-  /// pour réessayer plus tard).
-  Future<String> labelFor(String categoryId, {String? host}) async {
-    final cached = repository.getCategoryLabel(categoryId);
-    if (cached != null) return cached;
+  /// mémorisé. Une catégorie sans nom français prend celui de sa catégorie
+  /// parente (« Confectionary based spreads » → « Produits à tartiner
+  /// sucrés »), sinon son nom anglais. Sans réponse, un libellé tiré de
+  /// l'identifiant (non mémorisé, pour réessayer plus tard). [refresh] ignore
+  /// le nom mémorisé.
+  Future<String> labelFor(String categoryId, {String? host, bool refresh = false}) async {
+    return await _fetchLabel(categoryId, host: host, refresh: refresh) ?? humanizeCategoryId(categoryId);
+  }
+
+  /// Nom de la catégorie, `null` si aucun hôte n'a répondu
+  Future<String?> _fetchLabel(String categoryId, {String? host, bool refresh = false}) async {
+    if (!refresh) {
+      final cached = repository.getCategoryLabel(categoryId);
+      if (cached != null) return cached;
+    }
     if (categoryId.startsWith('perso:')) return humanizeCategoryId(categoryId);
 
     for (final h in {host ?? _offHost, _offHost}) {
-      try {
-        final url = Uri.https(h, '/api/v2/taxonomy', {
-          'tagtype': 'categories',
-          'tags': categoryId,
-          'lc': 'fr',
-          'fields': 'name',
-        });
-        final response = await _client.get(url, headers: _headers).timeout(const Duration(seconds: 6));
-        if (response.statusCode != 200) continue;
-        final data = jsonDecode(response.body);
-        final entry = data is Map ? data[categoryId] : null;
-        final names = entry is Map ? entry['name'] : null;
-        final label = names is Map ? (names['fr'] ?? names['en']) : null;
-        if (label is String && label.trim().isNotEmpty) {
-          await repository.saveCategoryLabel(categoryId, label.trim());
-          return label.trim();
-        }
-      } catch (_) {
-        // Réseau indisponible ou réponse illisible : essayer l'hôte suivant
+      final entries = await _taxonomy(h, [categoryId]);
+      final entry = entries?[categoryId];
+      if (entry == null) continue;
+      var label = entry.fr;
+      // Pas de nom français : celui d'une catégorie parente
+      if (label == null && entry.parents.isNotEmpty) {
+        final parents = await _taxonomy(h, entry.parents);
+        label = [for (final parent in entry.parents) parents?[parent]?.fr].nonNulls.firstOrNull;
+      }
+      label ??= entry.en;
+      if (label != null) {
+        await repository.saveCategoryLabel(categoryId, label);
+        return label;
       }
     }
-    return humanizeCategoryId(categoryId);
+    return null;
+  }
+
+  /// Noms français et anglais et parents de catégories, `null` si [host] ne répond pas
+  Future<Map<String, ({String? fr, String? en, List<String> parents})>?> _taxonomy(
+    String host,
+    List<String> ids,
+  ) async {
+    try {
+      final url = Uri.https(host, '/api/v2/taxonomy', {
+        'tagtype': 'categories',
+        'tags': ids.join(','),
+        'lc': 'fr,en',
+        'fields': 'name,parents',
+      });
+      final response = await _client.get(url, headers: _headers).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body);
+      if (data is! Map) return null;
+      String? text(Object? value) => value is String && value.trim().isNotEmpty ? value.trim() : null;
+      return {
+        for (final id in ids)
+          if (data[id] case final Map entry)
+            id: (
+              fr: text(entry['name'] is Map ? entry['name']['fr'] : null),
+              en: text(entry['name'] is Map ? entry['name']['en'] : null),
+              parents: [
+                if (entry['parents'] case final List parents)
+                  for (final parent in parents)
+                    if (parent is String) parent,
+              ],
+            ),
+      };
+    } catch (_) {
+      // Réseau indisponible ou réponse illisible
+      return null;
+    }
+  }
+
+  /// Une fois : redemande en français le nom des catégories enregistrées
+  /// avant la v2.8.0 (certaines l'étaient en anglais). Réessaie au prochain
+  /// lancement si Open Food Facts ne répond pas.
+  Future<bool> translateStoredLabels() async {
+    await repository.ready;
+    if (repository.categoryLabelsInFrench) return false;
+    final ids = {
+      for (final category in repository.getAllProductCategories().values)
+        if (!category.id.startsWith('perso:')) category.id,
+    };
+    var changed = false;
+    for (final id in ids) {
+      final label = await _fetchLabel(id, refresh: true);
+      if (label == null) return changed; // hors ligne : on réessaiera
+      final before = repository.getAllProductCategories().values.where((c) => c.id == id && c.label != label);
+      if (before.isNotEmpty) changed = true;
+      await repository.renameCategory(id, label);
+    }
+    await repository.markCategoryLabelsInFrench();
+    return changed;
   }
 
   /// Enregistre la catégorie d'un produit trouvé au scan, si Open Food Facts en

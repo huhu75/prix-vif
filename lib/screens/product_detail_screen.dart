@@ -10,8 +10,11 @@ import '../services/open_food_facts_service.dart';
 import '../services/product_analysis_service.dart';
 import '../utils/unit_price.dart';
 import '../utils/price_format.dart';
+import 'category_screen.dart';
 import '../widgets/article_edit_dialog.dart';
 import '../widgets/category_picker_sheet.dart';
+import '../widgets/contents_field.dart';
+import '../widgets/healthier_equivalents_card.dart';
 import '../widgets/nav_buttons.dart';
 import '../widgets/off_match_sheet.dart';
 import '../widgets/magic_button.dart';
@@ -41,6 +44,9 @@ class ProductDetailScreen extends StatefulWidget {
   /// Recherche Open Food Facts pour corriger la correspondance (remplaçable dans les tests)
   final Future<List<OFFProduct>> Function(String query)? offSearch;
 
+  /// Recherche d'équivalents Open Food Facts d'une catégorie (remplaçable dans les tests)
+  final Future<List<OFFProduct>> Function(String categoryId)? categorySearch;
+
   /// Appelé après une suppression ou une correction (pour recharger le Dashboard)
   final Future<void> Function()? onChanged;
 
@@ -52,6 +58,7 @@ class ProductDetailScreen extends StatefulWidget {
     this.openOnEvolution = false,
     this.analysisService,
     this.offSearch,
+    this.categorySearch,
     this.onChanged,
   });
 
@@ -68,6 +75,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   bool _isLoading = true;
   String? _error;
 
+  late final OpenFoodFactsService _offService = OpenFoodFactsService()..setRepository(widget.repository);
+  List<HealthierEquivalent> _equivalents = const [];
+  bool _equivalentsLoading = false;
+  bool _equivalentsNetworkError = false;
+  int _equivalentsLoadToken = 0;
+
   /// Choisit (ou change) la catégorie du produit
   Future<void> _chooseCategory() async {
     final data = _data;
@@ -83,6 +96,36 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     await _loadAnalysis();
   }
 
+  /// Contenance du produit (en-tête) : la donner à tous ses relevés pour
+  /// comparer au kg / L
+  Future<void> _editContents() async {
+    final data = _data;
+    final chosen = await showContentsSheet(
+      context,
+      productName: _analysisResult?.productName ?? widget.productName,
+      current: data?.size,
+    );
+    if (chosen == null || !mounted) return;
+    await widget.repository.setProductContents(widget.productId, chosen.quantity, chosen.unit);
+    await widget.onChanged?.call();
+    await _loadAnalysis();
+  }
+
+  /// Page de la catégorie du produit
+  Future<void> _openCategory() async {
+    final category = _data?.category;
+    if (category == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CategoryScreen(
+        repository: widget.repository,
+        categoryId: category.id,
+        categoryLabel: category.label,
+        onChanged: widget.onChanged,
+      ),
+    ));
+    if (mounted) await _loadAnalysis();
+  }
+
   /// Ouvre la fiche d'un autre produit (depuis l'onglet Catégorie)
   void _openProduct(String productId, String productName) {
     Navigator.of(context).push(MaterialPageRoute(
@@ -92,6 +135,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         productName: productName,
         analysisService: widget.analysisService,
         offSearch: widget.offSearch,
+        categorySearch: widget.categorySearch,
         onChanged: widget.onChanged,
       ),
     ));
@@ -119,6 +163,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         _data = data;
         _isLoading = false;
       });
+      await _loadHealthierEquivalents(data);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -126,6 +171,121 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         _error = 'Erreur lors du chargement de l\'analyse : $e';
       });
       debugPrint('Erreur analyse produit: $e');
+    }
+  }
+
+  Future<void> _loadHealthierEquivalents(ProductAnalysisData data) async {
+    final token = ++_equivalentsLoadToken;
+    final nutriscore = data.offProduct?.nutriscore ?? data.analysis.nutriscore;
+    if (!isPoorNutriscore(nutriscore)) {
+      if (mounted) {
+        setState(() {
+          _equivalents = const [];
+          _equivalentsLoading = false;
+          _equivalentsNetworkError = false;
+        });
+      }
+      return;
+    }
+
+    final household = HealthierEquivalents.select(
+      productKey: data.productKey,
+      nutriscore: nutriscore,
+      categoryGroup: data.categoryGroup,
+      scannedProductKeys: data.scannedProductKeys,
+    );
+    final category = data.category;
+    final needsOff = category != null &&
+        !category.id.startsWith('perso:') &&
+        household.length < HealthierEquivalents.defaultMaxCount;
+
+    if (!needsOff) {
+      if (mounted) {
+        setState(() {
+          _equivalents = household;
+          _equivalentsLoading = false;
+          _equivalentsNetworkError = false;
+        });
+      }
+      return;
+    }
+
+    final cached = widget.categorySearch == null ? _offService.cachedCategoryProducts(category.id) : null;
+    if (cached != null) {
+      final combined = HealthierEquivalents.select(
+        productKey: data.productKey,
+        nutriscore: nutriscore,
+        categoryGroup: data.categoryGroup,
+        offCandidates: [for (final p in cached) p.toEquivalentCandidate()],
+        scannedProductKeys: data.scannedProductKeys,
+      );
+      if (mounted) {
+        setState(() {
+          _equivalents = combined;
+          _equivalentsLoading = false;
+          _equivalentsNetworkError = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _equivalents = household;
+        _equivalentsLoading = true;
+        _equivalentsNetworkError = false;
+      });
+    }
+
+    try {
+      final offProducts = await (widget.categorySearch ?? _offService.searchByCategory)(category.id);
+      if (!mounted || token != _equivalentsLoadToken) return;
+      final combined = HealthierEquivalents.select(
+        productKey: data.productKey,
+        nutriscore: nutriscore,
+        categoryGroup: data.categoryGroup,
+        offCandidates: [for (final p in offProducts) p.toEquivalentCandidate()],
+        scannedProductKeys: data.scannedProductKeys,
+      );
+      setState(() {
+        _equivalents = combined;
+        _equivalentsLoading = false;
+        _equivalentsNetworkError = false;
+      });
+    } catch (_) {
+      if (!mounted || token != _equivalentsLoadToken) return;
+      setState(() {
+        _equivalents = household;
+        _equivalentsLoading = false;
+        _equivalentsNetworkError = true;
+      });
+    }
+  }
+
+  Future<void> _addEquivalentToList(HealthierEquivalent eq) async {
+    final current = widget.repository.shoppingListQuantity(eq.productKey);
+    final quantity = await showShoppingListQuantitySheet(
+      context,
+      productName: eq.name,
+      initialQuantity: current ?? 1,
+      alreadyInList: current != null,
+    );
+    if (quantity == null || !mounted) return;
+    await widget.repository.addToShoppingList(
+      productId: eq.productId,
+      name: eq.name,
+      brand: eq.brand,
+      imageUrl: eq.imageUrl,
+      barcode: eq.barcode,
+      quantity: quantity,
+    );
+    await widget.onChanged?.call();
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('« ${eq.name} » dans ta liste (×${formatAmount(quantity)})'),
+        duration: const Duration(seconds: 2),
+      ));
     }
   }
 
@@ -238,6 +398,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         productName: chosen.name,
         analysisService: widget.analysisService,
         offSearch: widget.offSearch,
+        categorySearch: widget.categorySearch,
         onChanged: widget.onChanged,
       ),
     ));
@@ -541,13 +702,26 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   ProductStorePrices? get _storePrices {
     final analysis = _analysisResult;
     if (analysis == null || analysis.storeComparison.storePrices.isEmpty) return null;
+    // Prix au kg / L du même relevé, s'il est connu
+    final known = {for (final p in _data?.storePrices?.storePrices ?? const <StorePrice>[]) p.storeName: p};
+    UnitPrice? unitPriceOf(String store, double price) {
+      final match = known[store];
+      return match != null && (match.price - price).abs() < 0.001 ? match.unitPrice : null;
+    }
+
     return ProductStorePrices(
       productId: widget.productId,
       name: analysis.productName,
       storePrices: [
         for (final info in analysis.storeComparison.storesSortedByPrice)
-          StorePrice(info.storeName, info.lastPrice, info.lastScanDate),
+          StorePrice(
+            info.storeName,
+            info.lastPrice,
+            info.lastScanDate,
+            unitPrice: unitPriceOf(info.storeName, info.lastPrice),
+          ),
       ],
+      size: _data?.size,
     );
   }
 
@@ -651,9 +825,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             product: _offProduct,
             name: analysis.productName,
             category: data?.category,
+            size: data?.size,
             storeCount: prices?.storeCount ?? 0,
             listQuantity: widget.repository.shoppingListQuantity(_listKey),
             onChooseCategory: _chooseCategory,
+            onEditContents: _editContents,
             onToggleList: _toggleList,
           ),
           const SizedBox(height: 16),
@@ -670,6 +846,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           PriceEvolutionSection(analysis: analysis, onEditPricePoint: _handleEditPricePoint),
           const SizedBox(height: 24),
 
+          // Mieux choisir : équivalents mieux notés quand Nutri-Score D ou E
+          if (isPoorNutriscore(_offProduct?.nutriscore ?? analysis.nutriscore)) ...[
+            const _SectionTitle(icon: Icons.eco_outlined, title: 'Mieux choisir'),
+            HealthierEquivalentsSection(
+              equivalents: _equivalents,
+              isLoading: _equivalentsLoading,
+              networkError: _equivalentsNetworkError,
+              hasCategory: data?.category != null,
+              listQuantityOf: widget.repository.shoppingListQuantity,
+              onOpenHouseholdProduct: (eq) => _openProduct(eq.productId, eq.name),
+              onAddToList: _addEquivalentToList,
+            ),
+            const SizedBox(height: 24),
+          ],
+
           // Le moins cher dans la catégorie
           const _SectionTitle(icon: Icons.category_outlined, title: 'Moins cher dans la catégorie'),
           CategorySection(
@@ -678,6 +869,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             productKey: data?.productKey ?? '',
             onChooseCategory: _chooseCategory,
             onOpenProduct: _openProduct,
+            onOpenCategory: _openCategory,
           ),
           const SizedBox(height: 24),
 
@@ -877,18 +1069,24 @@ class _ProductHeader extends StatelessWidget {
   final OFFProduct? product;
   final String name;
   final ProductCategory? category;
+
+  /// Contenance connue (relevés ou fiche), `null` si inconnue
+  final PackageSize? size;
   final int storeCount;
   final double? listQuantity;
   final VoidCallback onChooseCategory;
+  final VoidCallback onEditContents;
   final VoidCallback onToggleList;
 
   const _ProductHeader({
     required this.product,
     required this.name,
     required this.category,
+    required this.size,
     required this.storeCount,
     required this.listQuantity,
     required this.onChooseCategory,
+    required this.onEditContents,
     required this.onToggleList,
   });
 
@@ -897,7 +1095,12 @@ class _ProductHeader extends StatelessWidget {
     final p = product;
     final image = p?.imageUrl;
     final hasImage = image != null && image.startsWith('http') && !image.contains('placeholder');
-    final contents = p?.quantity == null || p?.unit == null ? null : '${formatAmount(p!.quantity!)} ${p.unit}';
+    // Contenance de la fiche telle qu'écrite (« 6 x 1,5 L »), sinon celle des relevés
+    final size = this.size;
+    final offContents = p?.quantity != null && p?.unit != null ? '${formatAmount(p!.quantity!)} ${p.unit}' : null;
+    final contents = size == null || (offContents != null && parsePackageSize(p!.quantity, p.unit) == size)
+        ? offContents
+        : formatPackageSize(size);
     final brand = p?.brand;
     return Container(
       key: const ValueKey('product_header'),
@@ -949,7 +1152,13 @@ class _ProductHeader extends StatelessWidget {
                       color: category == null ? AppTheme.warning : AppTheme.accent,
                       onTap: onChooseCategory,
                     ),
-                    if (contents != null) _HeaderChip(icon: Icons.scale_outlined, text: contents, color: AppTheme.accent),
+                    _HeaderChip(
+                      key: const ValueKey('header_contents'),
+                      icon: Icons.scale_outlined,
+                      text: contents ?? 'Ajouter la contenance',
+                      color: contents == null ? AppTheme.warning : AppTheme.accent,
+                      onTap: onEditContents,
+                    ),
                     if (storeCount > 0)
                       _HeaderChip(
                         icon: Icons.storefront,

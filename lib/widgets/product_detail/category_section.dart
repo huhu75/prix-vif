@@ -1,11 +1,10 @@
-// Section « Catégorie » de la fiche produit : toutes les marques de la catégorie, au kg / L
+// Section « Catégorie » de la fiche produit : les moins chers de la catégorie au kg / L, et sa page
 import 'package:flutter/material.dart';
 
 import '../../analytics/analytics.dart';
 import '../../models/product_category.dart';
 import '../../theme.dart';
-import '../../utils/price_format.dart';
-import '../../utils/unit_price.dart';
+import '../category_product_row.dart';
 
 /// Produits de la même catégorie (toutes marques, tous magasins), du moins
 /// cher au plus cher au kg / L ; le produit ouvert est mis en évidence.
@@ -22,6 +21,9 @@ class CategorySection extends StatelessWidget {
   /// Ouvre la fiche d'un autre produit de la catégorie
   final void Function(String productId, String productName) onOpenProduct;
 
+  /// Ouvre la page de la catégorie (tous ses produits)
+  final VoidCallback onOpenCategory;
+
   const CategorySection({
     super.key,
     required this.category,
@@ -29,13 +31,14 @@ class CategorySection extends StatelessWidget {
     required this.productKey,
     required this.onChooseCategory,
     required this.onOpenProduct,
+    required this.onOpenCategory,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final group = this.group;
-    final others = group?.offers.where((o) => o.productKey != productKey).length ?? 0;
+    final others = group?.products.where((p) => p.productKey != productKey).length ?? 0;
 
     return Column(
       key: const ValueKey('product_category_section'),
@@ -86,113 +89,50 @@ class CategorySection extends StatelessWidget {
           )
         else ...[
           Text(
-            '${group.productCount} produits · ${group.storeCount} magasin${group.storeCount > 1 ? 's' : ''}'
-            '${group.unit != null ? ' · du moins cher au plus cher en ${group.unit!.label}' : ''}',
+            '${group.products.length} produits · ${group.storeCount} magasin${group.storeCount > 1 ? 's' : ''}'
+            '${group.unit != null && group.comparableProducts.length >= 2 ? ' · du moins cher au plus cher ${perUnit(group.unit!)}' : ''}',
             style: theme.textTheme.bodySmall?.copyWith(color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 8),
-          for (final offer in group.offers)
-            _OfferTile(
-              offer: offer,
-              comparable: group.isComparable(offer),
-              isCheapest: identical(offer, group.cheapest),
-              isCurrent: offer.productKey == productKey,
-              onTap: offer.productKey == productKey ? null : () => onOpenProduct(offer.productId, offer.name),
+          for (final product in _shown(group)) ...[
+            CategoryProductRow(
+              product: product,
+              cheapest: group.comparableProducts.firstOrNull?.unitPrice,
+              isCurrent: product.productKey == productKey,
+              onTap: product.productKey == productKey ? null : () => onOpenProduct(product.productId, product.name),
             ),
+            const SizedBox(height: 8),
+          ],
+          OutlinedButton.icon(
+            key: const ValueKey('open_category_page'),
+            onPressed: onOpenCategory,
+            icon: const Icon(Icons.category_outlined),
+            label: Text('Voir les ${group.products.length} produits de la catégorie'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+              foregroundColor: AppTheme.primary,
+              side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.5)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
         ],
       ],
     );
   }
+
+  /// Les 3 premiers produits, et celui de la fiche s'il est plus loin
+  List<CategoryProduct> _shown(CategoryGroup group) {
+    final top = group.products.take(_maxShown).toList();
+    if (top.any((p) => p.productKey == productKey)) return top;
+    final current = group.products.where((p) => p.productKey == productKey);
+    return [...top, ...current];
+  }
+
+  static const int _maxShown = 3;
 
   Widget _message(BuildContext context, String text) => Container(
         decoration: AppTheme.glassmorphism(),
         padding: const EdgeInsets.all(14),
         child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary)),
       );
-}
-
-class _OfferTile extends StatelessWidget {
-  final CategoryOffer offer;
-  final bool comparable;
-  final bool isCheapest;
-  final bool isCurrent;
-  final VoidCallback? onTap;
-
-  const _OfferTile({
-    required this.offer,
-    required this.comparable,
-    required this.isCheapest,
-    required this.isCurrent,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = isCheapest ? AppTheme.success : AppTheme.textPrimary;
-    final brand = offer.brand == null || offer.brand!.isEmpty ? '' : ' · ${offer.brand}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: AppTheme.surfaceDark,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isCurrent ? AppTheme.primary : (isCheapest ? AppTheme.success.withValues(alpha: 0.6) : AppTheme.surfaceLight),
-              width: isCurrent ? 1.5 : 1,
-            ),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (isCheapest) ...[
-                              const Icon(Icons.emoji_events, color: AppTheme.success, size: 16),
-                              const SizedBox(width: 4),
-                            ],
-                            Expanded(
-                              child: Text(
-                                '${offer.name}$brand',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyMedium?.copyWith(color: accent, fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${offer.storeName} · ${formatEuros(offer.price)}'
-                          '${isCurrent ? ' · ce produit' : ''}${comparable ? '' : ' · contenance inconnue'}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: isCurrent ? AppTheme.primary : AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    comparable ? offer.unitPrice!.format() : formatEuros(offer.price),
-                    style: theme.textTheme.bodyLarge?.copyWith(color: accent, fontWeight: FontWeight.w800),
-                  ),
-                  if (onTap != null) const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 20),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

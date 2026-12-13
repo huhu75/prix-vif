@@ -18,6 +18,8 @@ import '../widgets/price_advice_card.dart';
 import '../widgets/price_card.dart';
 import '../widgets/scan/scan_verdict_card.dart';
 import '../widgets/scan/store_picker_sheet.dart';
+import '../widgets/contents_field.dart';
+import '../widgets/healthier_equivalents_card.dart';
 import '../widgets/scan/unknown_product_card.dart';
 import '../widgets/shopping_list_quantity_sheet.dart';
 import '../widgets/store_prices_card.dart';
@@ -73,6 +75,18 @@ class ScanResultScreen extends StatefulWidget {
   /// (v2.5.0) ; reçoit le produit tel qu'il est nommé à ce moment
   final Future<void> Function(double quantity, OFFProduct? product)? onAddToList;
 
+  /// Équivalents mieux notés déjà disponibles (foyer ou cache Open Food Facts)
+  final List<HealthierEquivalent> healthierEquivalents;
+
+  /// Chargement asynchrone des équivalents (foyer + Open Food Facts)
+  final Future<List<HealthierEquivalent>> Function()? loadHealthierEquivalents;
+
+  /// Quantité déjà présente dans Ma liste pour un équivalent
+  final double? Function(String productKey)? shoppingListQuantity;
+
+  /// Ajoute un équivalent mieux noté à Ma liste
+  final Future<void> Function(HealthierEquivalent equivalent, double quantity)? onAddEquivalentToList;
+
   const ScanResultScreen({
     super.key,
     required this.barcode,
@@ -84,6 +98,10 @@ class ScanResultScreen extends StatefulWidget {
     this.knownStores = const [],
     this.advise,
     this.onAddToList,
+    this.healthierEquivalents = const [],
+    this.loadHealthierEquivalents,
+    this.shoppingListQuantity,
+    this.onAddEquivalentToList,
   });
 
   @override
@@ -99,10 +117,39 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
   late OFFProduct? _product = widget.product;
   bool _productChosenHere = false;
 
-  // Produit inconnu : nom et contenance saisis
+  // Produit inconnu : nom et contenance saisis ; produit connu sans
+  // contenance : contenance saisie après « Ajouter la contenance »
   late final TextEditingController _name = TextEditingController(text: widget.initialName ?? '');
   final TextEditingController _amount = TextEditingController();
   String? _unit;
+  bool _showContents = false;
+
+  late List<HealthierEquivalent> _equivalents = widget.healthierEquivalents;
+  bool _loadingEquivalents = false;
+  final Map<String, double> _addedEquivalents = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEquivalents();
+  }
+
+  Future<void> _loadEquivalents() async {
+    final loader = widget.loadHealthierEquivalents;
+    if (loader == null) return;
+    setState(() => _loadingEquivalents = true);
+    try {
+      final result = await loader();
+      if (!mounted) return;
+      setState(() {
+        _equivalents = result;
+        _loadingEquivalents = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingEquivalents = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -121,19 +168,23 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
   bool get _isUnknown => _product == null;
 
   /// Contenance saisie (« 500 » + « g »), `null` si incomplète
-  ({double quantity, String unit})? get _typedContents {
-    final amount = double.tryParse(_amount.text.trim().replaceAll(',', '.'));
-    final unit = _unit;
-    return amount != null && amount > 0 && unit != null ? (quantity: amount, unit: unit) : null;
-  }
+  ({double quantity, String unit})? get _typedContents => parseContents(_amount.text, _unit);
+
+  /// Contenance connue du produit : sa fiche, sinon ses relevés
+  PackageSize? get _knownSize =>
+      parsePackageSize(_product?.quantity, _product?.unit) ?? widget.knownPrices?.size;
 
   /// Le produit tel qu'il sera enregistré : sa fiche, sinon le nom et la
   /// contenance saisis, sinon `null` (produit inconnu laissé sans nom)
   OFFProduct? get _identity {
     final product = _product;
-    if (product != null) return product;
-    final name = _name.text.trim();
     final contents = _typedContents;
+    if (product != null) {
+      // Contenance ajoutée ici : enregistrée avec le prix
+      if (contents == null || _knownSize != null) return product;
+      return product.copyWith(quantity: contents.quantity, unit: contents.unit);
+    }
+    final name = _name.text.trim();
     if (name.isEmpty && contents == null) return null;
     return OFFProduct(
       barcode: widget.barcode,
@@ -250,19 +301,33 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     await onAdd(quantity, identity);
   }
 
+  Future<void> _addEquivalentToList(HealthierEquivalent eq) async {
+    final current = widget.shoppingListQuantity?.call(eq.productKey) ?? _addedEquivalents[eq.productKey];
+    final quantity = await showShoppingListQuantitySheet(
+      context,
+      productName: eq.name,
+      initialQuantity: current ?? 1,
+      alreadyInList: current != null,
+    );
+    if (quantity == null || !mounted) return;
+    await widget.onAddEquivalentToList?.call(eq, quantity);
+    if (mounted) setState(() => _addedEquivalents[eq.productKey] = quantity);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final product = _product;
-    final identity = _identity;
     final prices = widget.knownPrices;
     final image = product?.imageUrl;
     final hasImage = image != null && image.startsWith('http') && !image.contains('placeholder');
     final typed = _typedPrice;
-    final unitPrice = typed == null ? null : UnitPrice.of(typed, identity?.quantity, identity?.unit);
-    final contents = product?.quantity == null || product?.unit == null
-        ? null
-        : '${formatAmount(product!.quantity!)} ${product.unit}';
+    final typedContents = _typedContents;
+    final size = _knownSize ??
+        (typedContents == null ? null : parsePackageSize(typedContents.quantity, typedContents.unit));
+    final unitPrice = typed == null || size == null || size.amount <= 0 ? null : UnitPrice(typed / size.amount, size.unit);
+    final knownSize = _knownSize;
+    final contents = knownSize == null ? null : formatPackageSize(knownSize);
     final store = _store;
     final verdict = ScanVerdict.calculate(prices, currentStore: store, typedPrice: typed);
     final lastHere = _lastPriceHere;
@@ -305,7 +370,10 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
               key: const ValueKey('scan_result_product'),
               padding: const EdgeInsets.all(14),
               decoration: AppTheme.glassmorphism(),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              Row(
                 children: [
                   Container(
                     width: 84,
@@ -359,6 +427,21 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                               _Pill(icon: Icons.calculate_outlined, text: unitPrice.format(), color: AppTheme.accent),
                           ],
                         ),
+                        // Contenance inconnue : facultative, pour comparer au kg / L
+                        if (knownSize == null && !_showContents)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              key: const ValueKey('scan_result_add_contents'),
+                              onPressed: () => setState(() => _showContents = true),
+                              icon: const Icon(Icons.scale_outlined, size: 18),
+                              label: const Text('Ajouter la contenance'),
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ),
                         // Fiche choisie ici : on peut se raviser
                         if (_productChosenHere)
                           Align(
@@ -379,12 +462,34 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                   ),
                 ],
               ),
+              if (_showContents && knownSize == null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Contenance (pour comparer au kg / L)',
+                  style: theme.textTheme.labelLarge?.copyWith(color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 6),
+                ContentsField(
+                  amount: _amount,
+                  unit: _unit,
+                  onUnitChanged: (unit) => setState(() => _unit = unit),
+                  onChanged: () => setState(() {}),
+                ),
+              ],
+                ],
+              ),
             ),
           const SizedBox(height: 14),
 
           // Où l'acheter moins cher, dès le scan
           if (prices != null) ...[
-            StorePricesCard(prices: prices, currentStore: store, typedPrice: typed, showVerdict: false),
+            StorePricesCard(
+              prices: prices,
+              currentStore: store,
+              typedPrice: typed,
+              size: size,
+              showVerdict: false,
+            ),
             const SizedBox(height: 14),
           ],
           if (showAdvice) ...[PriceAdviceCard(advice: advice), const SizedBox(height: 14)],
@@ -465,8 +570,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                     suffixStyle: const TextStyle(fontSize: 26, color: AppTheme.accent),
                   ),
                 ),
-                // Produit inconnu : le prix au kg / L dès que la contenance est saisie
-                if (_isUnknown && unitPrice != null)
+                // Contenance saisie ici : le prix au kg / L dès qu'elle est complète
+                if ((_isUnknown || _showContents) && unitPrice != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text(
@@ -479,6 +584,16 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
               ],
             ),
           ),
+          if (isPoorNutriscore(product?.nutriscore) && (_equivalents.isNotEmpty || _loadingEquivalents)) ...[
+            const SizedBox(height: 14),
+            HealthierEquivalentsCompactCard(
+              currentNutriscore: product!.nutriscore!,
+              equivalents: _equivalents,
+              isLoading: _loadingEquivalents,
+              listQuantityOf: (key) => widget.shoppingListQuantity?.call(key) ?? _addedEquivalents[key],
+              onAddToList: _addEquivalentToList,
+            ),
+          ],
         ],
       ),
       // Actions sous le pouce

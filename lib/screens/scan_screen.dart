@@ -50,6 +50,9 @@ class ScanScreen extends StatefulWidget {
   /// Recherche Open Food Facts par nom (remplaçable dans les tests)
   final Future<List<OFFProduct>> Function(String query)? searchProducts;
 
+  /// Recherche d'équivalents Open Food Facts d'une catégorie (remplaçable dans les tests)
+  final Future<List<OFFProduct>> Function(String categoryId)? searchCategory;
+
   const ScanScreen({
     super.key,
     this.repository,
@@ -58,6 +61,7 @@ class ScanScreen extends StatefulWidget {
     this.requestedBarcodeMode,
     this.lookupBarcode,
     this.searchProducts,
+    this.searchCategory,
   });
 
   @override
@@ -296,7 +300,7 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
             ? null
             : productKeyFor(name: product.name, brand: product.brand);
     final knownPrices = key == null ? null : ProductStorePrices.forProduct(sessions, key);
-    final advise = await _buildAdvisor(barcode, product);
+    final scanContext = await _resolveScanContext(barcode, product, sessions);
     if (!mounted) return;
     setState(() => _isLoadingProduct = false);
 
@@ -309,7 +313,28 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         knownPrices: knownPrices,
         initialStore: _lastStore,
         knownStores: _knownStores,
-        advise: advise,
+        advise: scanContext.advise,
+        healthierEquivalents: scanContext.equivalents,
+        loadHealthierEquivalents: scanContext.loadEquivalents,
+        shoppingListQuantity: widget.repository?.shoppingListQuantity,
+        onAddEquivalentToList: (equivalent, quantity) async {
+          final repository = widget.repository;
+          if (repository == null) return;
+          await repository.addToShoppingList(
+            productId: equivalent.productId,
+            name: equivalent.name,
+            brand: equivalent.brand,
+            imageUrl: equivalent.imageUrl,
+            barcode: equivalent.barcode,
+            quantity: quantity,
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('« ${equivalent.name} » dans ta liste (×${quantity.toInt() == quantity ? quantity.toInt() : quantity})'),
+            duration: const Duration(seconds: 2),
+          ));
+          await widget.onScanSaved?.call();
+        },
         onAddToList: (quantity, named) async {
           final repository = widget.repository;
           if (repository == null) return;
@@ -378,12 +403,17 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
   CategoryService? _categoryServiceInstance;
   CategoryService get _categoryService => _categoryServiceInstance ??= CategoryService(widget.repository!);
 
-  /// Conseil d'achat du Résultat du scan (équivalent moins cher de la
-  /// catégorie) pour le magasin et le prix saisis. Enregistre au passage la
-  /// catégorie Open Food Facts du produit. `null` sans dépôt.
-  Future<PriceAdvice Function(String store, double? price)?> _buildAdvisor(String barcode, OFFProduct? product) async {
+  /// Conseil d'achat et équivalents mieux notés du Résultat du scan.
+  /// Enregistre au passage la catégorie Open Food Facts du produit.
+  Future<({
+    PriceAdvice Function(String store, double? price)? advise,
+    List<HealthierEquivalent> equivalents,
+    Future<List<HealthierEquivalent>> Function()? loadEquivalents,
+  })> _resolveScanContext(String barcode, OFFProduct? product, List<ScanSession> sessions) async {
     final repository = widget.repository;
-    if (repository == null) return null;
+    if (repository == null) {
+      return (advise: null, equivalents: const <HealthierEquivalent>[], loadEquivalents: null);
+    }
     try {
       final key = productKeyFor(barcode: barcode, name: product?.name ?? barcode, brand: product?.brand);
       ProductCategory? category;
@@ -395,9 +425,12 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         }
       }
       category ??= repository.getProductCategory(key);
-      final sessions = await repository.getAllScans();
+      if (category == null && product?.categoryId != null) {
+        category = ProductCategory(id: product!.categoryId!, label: humanizeCategoryId(product.categoryId!));
+      }
       final categories = repository.getAllProductCategories();
-      return (store, price) => PriceAdvice.calculate(
+
+      PriceAdvice advise(String store, double? price) => PriceAdvice.calculate(
             sessions: sessions,
             categories: categories,
             productKey: key,
@@ -407,9 +440,59 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
             unit: product?.unit,
             category: category,
           );
+
+      var equivalents = const <HealthierEquivalent>[];
+      Future<List<HealthierEquivalent>> Function()? loadEquivalents;
+
+      final nutriscore = product?.nutriscore;
+      if (isPoorNutriscore(nutriscore) && category != null) {
+        final resolvedCategory = category;
+        final group = CategoryGroup.forCategory(resolvedCategory.id, sessions, {
+          ...categories,
+          key: resolvedCategory,
+        });
+        final scannedKeys = ProductObservation.fromSessions(sessions).map((o) => o.key).toSet();
+        final household = HealthierEquivalents.select(
+          productKey: key,
+          nutriscore: nutriscore,
+          categoryGroup: group,
+          scannedProductKeys: scannedKeys,
+        );
+        equivalents = household;
+
+        final needsOff = !resolvedCategory.id.startsWith('perso:') &&
+            household.length < HealthierEquivalents.defaultMaxCount;
+        if (needsOff) {
+          final cached = widget.searchCategory == null
+              ? _offService.cachedCategoryProducts(resolvedCategory.id)
+              : null;
+          if (cached != null) {
+            equivalents = HealthierEquivalents.select(
+              productKey: key,
+              nutriscore: nutriscore,
+              categoryGroup: group,
+              offCandidates: [for (final p in cached) p.toEquivalentCandidate()],
+              scannedProductKeys: scannedKeys,
+            );
+          } else {
+            loadEquivalents = () async {
+              final off = await (widget.searchCategory ?? _offService.searchByCategory)(resolvedCategory.id);
+              return HealthierEquivalents.select(
+                productKey: key,
+                nutriscore: nutriscore,
+                categoryGroup: group,
+                offCandidates: [for (final p in off) p.toEquivalentCandidate()],
+                scannedProductKeys: scannedKeys,
+              );
+            };
+          }
+        }
+      }
+
+      return (advise: advise, equivalents: equivalents, loadEquivalents: loadEquivalents);
     } catch (e) {
       debugPrint('Conseil d\'achat indisponible : $e');
-      return null;
+      return (advise: null, equivalents: const <HealthierEquivalent>[], loadEquivalents: null);
     }
   }
 

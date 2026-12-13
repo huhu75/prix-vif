@@ -191,6 +191,36 @@ void main() {
       expect(cachedProduct.source, 'Cache');
     });
 
+    test('lookupBarcode: le produit servi par le cache garde sa contenance (prix au kg)', () async {
+      var calls = 0;
+      final mockClient = MockClient((request) async {
+        calls++;
+        return http.Response(
+          jsonEncode({
+            'status': 1,
+            'product': {
+              'code': '8076800195057',
+              'product_name': 'Spaghetti n°5',
+              'brands': 'Barilla',
+              'quantity': '500 g',
+              'compared_to_category': 'en:dry-durum-wheat-pasta',
+            }
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final service = OpenFoodFactsService(httpClient: mockClient);
+      service.setRepository(repository);
+
+      final first = await service.lookupBarcode('8076800195057');
+      expect((first!.quantity, first.unit), (500.0, 'g'));
+      final cached = await service.lookupBarcode('8076800195057');
+      expect(cached!.source, 'Cache');
+      expect(calls, 1);
+      expect((cached.quantity, cached.unit, cached.categoryId), (500.0, 'g', 'en:dry-durum-wheat-pasta'));
+    });
+
     test('searchByName: renvoie les résultats OFF en priorité', () async {
       final mockClient = MockClient((request) async {
         if (request.url.host == 'world.openfoodfacts.org') {
@@ -512,6 +542,92 @@ void main() {
       await expectLater(service.searchProducts('nutella'), throwsA(isA<OFFSearchUnavailableException>()));
       // Le matching automatique des tickets, lui, ne lève pas d'erreur
       expect(await service.searchByNameWithTwoPasses('nutella'), isEmpty);
+    });
+  });
+
+  group('OpenFoodFactsService - searchByCategory (Mieux choisir)', () {
+    test('interroge OFF par catégorie triée par Nutri-Score et garde en mémoire par catégorie', () async {
+      var offCalls = 0;
+      Uri? capturedUri;
+      final mockClient = MockClient((request) async {
+        offCalls++;
+        capturedUri = request.url;
+        return http.Response(
+          jsonEncode({
+            'products': [
+              {
+                'code': '111',
+                'product_name_fr': 'Purée de noisettes',
+                'brands': 'Jean Hervé',
+                'nutriscore_grade': 'a',
+                'image_front_url': 'https://img/111.jpg',
+              },
+              {
+                'code': '222',
+                'product_name_fr': 'Pâte cacao bio',
+                'brands': 'Nocciolata',
+                'nutriscore_grade': 'c',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final service = OpenFoodFactsService(httpClient: mockClient, retryDelays: const []);
+
+      final first = await service.searchByCategory('en:spreads');
+      expect(first.map((p) => p.name), ['Purée de noisettes', 'Pâte cacao bio']);
+      expect(first.map((p) => p.nutriscore), ['a', 'c']);
+      expect(capturedUri?.queryParameters['tag_0'], 'en:spreads');
+      expect(capturedUri?.queryParameters['sort_by'], 'nutriscore_score');
+      expect(offCalls, 1);
+
+      // Deuxième appel : servi depuis la mémoire sans nouvel appel HTTP
+      final second = await service.searchByCategory('EN:SPREADS');
+      expect(second, hasLength(2));
+      expect(service.cachedCategoryProducts('en:spreads'), hasLength(2));
+      expect(offCalls, 1);
+    });
+
+    test('lève OFFSearchUnavailableException sans réseau et ne met pas en cache l\'échec', () async {
+      var online = false;
+      var calls = 0;
+      final mockClient = MockClient((request) async {
+        calls++;
+        if (!online) return http.Response('Service surchargé', 503);
+        return http.Response(
+          jsonEncode({
+            'products': [
+              {'code': '111', 'product_name_fr': 'Purée A', 'nutriscore_grade': 'a'},
+            ],
+          }),
+          200,
+        );
+      });
+
+      final service = OpenFoodFactsService(httpClient: mockClient, retryDelays: const []);
+
+      await expectLater(service.searchByCategory('en:spreads'), throwsA(isA<OFFSearchUnavailableException>()));
+      expect(service.cachedCategoryProducts('en:spreads'), isNull);
+      expect(calls, 1);
+
+      online = true;
+      final results = await service.searchByCategory('en:spreads');
+      expect(results.single.name, 'Purée A');
+      expect(calls, 2);
+    });
+
+    test('n\'interroge pas OFF pour une catégorie personnelle', () async {
+      var calls = 0;
+      final mockClient = MockClient((_) async {
+        calls++;
+        return http.Response('{"products": []}', 200);
+      });
+      final service = OpenFoodFactsService(httpClient: mockClient, retryDelays: const []);
+
+      expect(await service.searchByCategory('perso:gouter'), isEmpty);
+      expect(calls, 0);
     });
   });
 }

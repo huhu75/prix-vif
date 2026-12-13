@@ -204,4 +204,32 @@ void main() {
       expect(sessions.map((s) => s.id), ['mon_scan']);
     });
   });
+
+  group('contenance d\'un produit (v2.8.0)', () {
+    test('donnée à tous ses relevés, en gardant le nombre d\'articles d\'un ticket', () async {
+      final scanned = _item('scan', name: 'Pâtes');
+      final ticket = ScannedItem(
+        id: 'ticket',
+        name: 'Pâtes',
+        brand: 'Candia',
+        price: 2.40,
+        quantity: 2,
+        unit: 'unité',
+        scanDate: DateTime(2026, 11, 18),
+        barcode: 'ean_Pâtes',
+        storeName: 'Lidl',
+      );
+      await repository.saveScan(_session('s1', [scanned]));
+      await repository.saveScan(_session('s2', [ticket], type: 'ticket'));
+      await repository.saveScan(_session('s3', [_item('autre', name: 'Lait')]));
+
+      final updated = await repository.setProductContents('ean_Pâtes', 500, 'g');
+
+      expect(updated, 2);
+      final items = {for (final s in await repository.getAllScans()) for (final i in s.items) i.id: i};
+      expect((items['scan']!.quantity, items['scan']!.unit), (500.0, 'g'));
+      expect((items['ticket']!.quantity, items['ticket']!.unit), (2.0, 'x 500 g'));
+      expect(items['autre']!.unit, isNull);
+    });
+  });
 }

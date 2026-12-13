@@ -51,7 +51,7 @@ class HomeScreen extends StatelessWidget {
   final Map<String, ProductCategory> categories;
 
   /// Raccourci de catégorie : onglet Produits, filtré sur cette catégorie
-  final ValueChanged<String>? onCategoryTap;
+  final ValueChanged<ProductCategory>? onCategoryTap;
 
   /// Carte du panier : le détail (onglet Ma liste)
   final VoidCallback? onOpenBasket;
@@ -98,15 +98,15 @@ class HomeScreen extends StatelessWidget {
     // Les plus gros écarts de prix entre magasins (déjà triés par écart)
     final savings = stats.productPrices.where((p) => p.hasPriceDifference).take(3).toList();
     // Catégories les plus fournies d'abord
-    final categoryLabels = ([...stats.categoryGroups]..sort((a, b) => b.offers.length.compareTo(a.offers.length)))
-        .map((g) => g.category.label)
+    final shortcutCategories = ([...stats.categoryGroups]..sort((a, b) => b.offers.length.compareTo(a.offers.length)))
+        .map((g) => g.category)
         .take(_maxCategories)
         .toList();
 
     final sections = <Widget>[
       // Raccourcis de catégorie (ronds, défilement horizontal)
-      if (categoryLabels.length >= _minCategories && onCategoryTap != null)
-        _CategoryShortcuts(labels: categoryLabels, onTap: onCategoryTap!),
+      if (shortcutCategories.length >= _minCategories && onCategoryTap != null)
+        _CategoryShortcuts(categories: shortcutCategories, onTap: onCategoryTap!),
 
       // Rien de scanné : inviter au premier scan (ensuite, le bouton Scanner
       // de la barre du bas suffit)
@@ -255,10 +255,10 @@ class _SearchHeader extends StatelessWidget {
 
 /// Raccourcis de catégorie : un rond teinté avec une icône, le nom dessous
 class _CategoryShortcuts extends StatelessWidget {
-  final List<String> labels;
-  final ValueChanged<String> onTap;
+  final List<ProductCategory> categories;
+  final ValueChanged<ProductCategory> onTap;
 
-  const _CategoryShortcuts({required this.labels, required this.onTap});
+  const _CategoryShortcuts({required this.categories, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -266,13 +266,13 @@ class _CategoryShortcuts extends StatelessWidget {
       height: 92,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: labels.length,
+        itemCount: categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 6),
         itemBuilder: (_, i) {
-          final label = labels[i];
+          final label = categories[i].label;
           return InkWell(
             key: ValueKey('home_category_$label'),
-            onTap: () => onTap(label),
+            onTap: () => onTap(categories[i]),
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
               width: 74,

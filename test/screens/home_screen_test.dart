@@ -80,7 +80,7 @@ void main() {
           onSeeIncreases: () => calls.add('increases'),
           onProductTap: (id, _, {initialTabIndex = 0}) => opened.add((id, initialTabIndex)),
           categories: categories,
-          onCategoryTap: (label) => calls.add('category:$label'),
+          onCategoryTap: (category) => calls.add('category:${category.label}'),
           onOpenBasket: () => calls.add('basket'),
         ),
       ));
@@ -137,7 +137,7 @@ void main() {
     });
   });
 
-  testWidgets('raccourcis de catégorie : un rond par catégorie, qui ouvre Produits filtré', (tester) async {
+  testWidgets('raccourcis de catégorie : un rond par catégorie, qui ouvre sa page', (tester) async {
     final calls = <String>[];
     useTallTestScreen();
     addTearDown(resetTestScreen);
@@ -155,7 +155,7 @@ void main() {
         onSeeProducts: () {},
         onSeeIncreases: () {},
         onProductTap: (_, _, {initialTabIndex = 0}) {},
-        onCategoryTap: calls.add,
+        onCategoryTap: (category) => calls.add(category.id),
       ),
     ));
     await settle(tester);
@@ -183,14 +183,14 @@ void main() {
         onSeeProducts: () {},
         onSeeIncreases: () {},
         onProductTap: (_, _, {initialTabIndex = 0}) {},
-        onCategoryTap: calls.add,
+        onCategoryTap: (category) => calls.add(category.id),
       ),
     ));
     await settle(tester);
     expect(find.text('Laits'), findsOneWidget);
     expect(find.text('Eaux'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('home_category_Laits')));
-    expect(calls, ['Laits']);
+    expect(calls, ['en:milks']);
   });
 
   test('icône d\'une catégorie d\'après son nom', () {

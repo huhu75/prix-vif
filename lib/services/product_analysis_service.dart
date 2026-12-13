@@ -2,6 +2,7 @@ import '../analytics/analytics.dart';
 import '../models/hive_models.dart';
 import '../models/product_analysis_models.dart';
 import '../models/product_category.dart';
+import '../utils/unit_price.dart';
 import 'category_service.dart';
 import 'open_food_facts_service.dart';
 import 'scan_repository.dart';
@@ -25,6 +26,17 @@ class ProductAnalysisData {
   /// Conseil d'achat dans chaque magasin où le produit a été vu (dernier prix)
   final Map<String, PriceAdvice> adviceByStore;
 
+  /// Dernier prix par magasin avec son prix au kg / L, `null` sans magasin
+  final ProductStorePrices? storePrices;
+
+  /// Contenance du produit : celle de ses relevés, sinon celle de sa fiche
+  /// Open Food Facts ; `null` si inconnue
+  final PackageSize? size;
+
+  /// Clés de tous les produits déjà relevés par le foyer (pour exclure ceux
+  /// déjà connus des propositions Open Food Facts)
+  final Set<String> scannedProductKeys;
+
   const ProductAnalysisData({
     required this.analysis,
     this.offProduct,
@@ -32,6 +44,9 @@ class ProductAnalysisData {
     this.category,
     this.categoryGroup,
     this.adviceByStore = const {},
+    this.storePrices,
+    this.size,
+    this.scannedProductKeys = const {},
   });
 }
 
@@ -182,6 +197,8 @@ class ProductAnalysisService {
         ),
     };
 
+    final storePrices = ProductStorePrices.forProduct(sessions, productKey);
+    final scannedKeys = ProductObservation.fromSessions(sessions).map((o) => o.key).toSet();
     return ProductAnalysisData(
       analysis: analysis,
       offProduct: offProduct,
@@ -189,6 +206,9 @@ class ProductAnalysisService {
       category: category,
       categoryGroup: category == null ? null : CategoryGroup.forCategory(category.id, sessions, categories),
       adviceByStore: adviceByStore,
+      storePrices: storePrices,
+      size: storePrices?.size ?? parsePackageSize(offProduct?.quantity, offProduct?.unit),
+      scannedProductKeys: scannedKeys,
     );
   }
 }
