@@ -143,24 +143,20 @@ void main() {
       expect(find.text('Prix pas encore relevé'), findsNWidgets(2));
       expect(find.text('+ Ma liste'), findsNWidgets(2));
 
-      // Ajouter le produit OFF à Ma liste
+      // Ajouter le produit OFF à Ma liste. La feuille s'ouvre hors de
+      // l'horloge simulée : l'ajout écrit dans Hive, sinon le tearDown
+      // (Hive.deleteFromDisk) attend ces écritures sans fin
       final addChip = find.byKey(const ValueKey('healthier_eq_add_bc_444'));
       await tester.ensureVisible(addChip);
-      await tester.tap(addChip);
+      await tester.runAsync(() => tester.tap(addChip));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('AJOUTER À MA LISTE'), findsOneWidget);
-      debugPrint('DEBUG 1: tapping plus');
       await tester.tap(find.byKey(const ValueKey('list_qty_plus')));
       await tester.pump();
-      debugPrint('DEBUG 2: tapping confirm');
       await tester.tap(find.byKey(const ValueKey('list_qty_confirm')));
-      await tester.pump();
-      debugPrint('DEBUG 3: settling');
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await tester.pump();
-      debugPrint('DEBUG 4: checking changedCalls=$changedCalls');
+      await _settleIo(tester);
 
       expect(changedCalls, 1);
       expect(repository.shoppingListQuantity('bc_444'), 2);
@@ -338,10 +334,11 @@ void main() {
 
       final addChip = find.byKey(const ValueKey('scan_healthier_add_bc_999'));
       await tester.ensureVisible(addChip);
-      await tester.tap(addChip);
+      // Feuille ouverte hors de l'horloge simulée : l'ajout écrit dans Hive
+      await tester.runAsync(() => tester.tap(addChip));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('list_qty_confirm'))));
+      await tester.tap(find.byKey(const ValueKey('list_qty_confirm')));
       await _settleIo(tester);
 
       expect(repository.shoppingListQuantity('bc_999'), 1);

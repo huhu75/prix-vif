@@ -89,6 +89,10 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
   /// Prix enregistrés depuis l'ouverture du scanner (bandeau, annulation)
   final List<ScannedItem> _saved = [];
 
+  /// Articles enregistrés qui ont coché leur produit dans Ma liste (v2.10.0) :
+  /// « Annuler le dernier » le décoche
+  final Set<String> _checkedByScan = {};
+
   // Ticket
   XFile? _ticketImage;
   final ImagePicker _picker = ImagePicker();
@@ -527,6 +531,9 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         type: 'barcode',
       ));
       await _rememberStore(store);
+      // Ma liste en magasin : un produit scanné se coche tout seul (dit dans
+      // le bandeau, pour ne pas cacher « Annuler le dernier »)
+      if (await repository.checkScannedProduct(productKeyOf(item))) _checkedByScan.add(item.id);
       await widget.onScanSaved?.call();
     }
     if (mounted) setState(() => _saved.add(item));
@@ -552,6 +559,9 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     final item = _saved.removeLast();
     setState(() {});
     await widget.repository?.deleteArticle(item.id);
+    if (_checkedByScan.remove(item.id)) {
+      await widget.repository?.setShoppingListChecked(productKeyOf(item), false);
+    }
     await widget.onScanSaved?.call();
     messenger.showSnackBar(SnackBar(
       content: Text('« ${item.name} » retiré (${formatEuros(item.price)})'),
@@ -871,7 +881,11 @@ class ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                     ),
                     if (_saved.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      _SessionBanner(count: _saved.length, onUndo: _undoLast),
+                      _SessionBanner(
+                        count: _saved.length,
+                        onUndo: _undoLast,
+                        lastCheckedInList: _checkedByScan.contains(_saved.last.id),
+                      ),
                     ],
                   ],
                 ),
@@ -1017,7 +1031,10 @@ class _SessionBanner extends StatelessWidget {
   final int count;
   final VoidCallback onUndo;
 
-  const _SessionBanner({required this.count, required this.onUndo});
+  /// Le dernier produit enregistré s'est coché dans Ma liste (v2.10.0)
+  final bool lastCheckedInList;
+
+  const _SessionBanner({required this.count, required this.onUndo, this.lastCheckedInList = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1036,9 +1053,21 @@ class _SessionBanner extends StatelessWidget {
           const Icon(Icons.check_circle, color: AppTheme.success, size: 20),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              '$count prix enregistré${count > 1 ? 's' : ''}',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$count prix enregistré${count > 1 ? 's' : ''}',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+                if (lastCheckedInList)
+                  const Text(
+                    'coché dans ta liste',
+                    key: ValueKey('scan_checked_in_list'),
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+              ],
             ),
           ),
           TextButton(

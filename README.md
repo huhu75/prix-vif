@@ -8,6 +8,17 @@
 
 ## 📋 Historique des versions
 
+### v2.10.0 — 2026-12-13 — Ma liste en magasin
+
+- **Ajouté** : une **case à cocher** devant chaque produit de Ma liste ; un produit coché passe barré dans **« Dans le caddie (N) »**, en bas de la liste, et revient d'un tap. La case est gardée (`ShoppingListItem.checked`)
+- **Ajouté** : **« Retirer les cochés (N) »**, gros bouton vert en bas de l'écran dès qu'un produit est coché, pour vider la liste de ce qui a été pris à la fin des courses
+- **Ajouté** : l'affichage **« Par magasin »** (puce en bas, choix gardé) : chaque produit à prendre dans le magasin où il est le moins cher, « À prendre chez Leclerc (2) », « À prendre chez Carrefour (1) », puis « Pas encore de prix » et « Dans le caddie » (`storeSections`, `lib/analytics/shopping_list_in_store.dart`)
+- **Ajouté** : **« Je suis chez… »** en bas de l'écran : un tap, puis le magasin (ceux qui ont des prix de ta liste d'abord). La liste se trie pour ce magasin : le moins cher ici d'abord, puis ce qui a un prix ici mais est moins cher ailleurs, ce qui n'y a jamais été relevé, et ce qui n'a aucun prix. Chaque ligne dit ce que vaut le produit ici (« 2,99 € ici · le moins cher », « 1,49 € ici · 0,14 € de moins chez Leclerc », « Pas encore relevé ici · 1,35 € chez Leclerc ») ; en « Par magasin », le groupe « À prendre ici, chez Carrefour » passe en premier (`HereAdvice`, `listSections`). Le choix vaut pour la journée, se retire d'un tap sur ✕, et devient aussi le magasin pré-rempli au scan
+- **Ajouté** : **un produit de Ma liste scanné se coche tout seul** quand son prix est enregistré ; le bandeau du scanner l'indique (« 1 prix enregistré · coché dans ta liste ») et **« Annuler le dernier »** le décoche (`checkScannedProduct`)
+- **Modifié** : sur une ligne de Ma liste, le « − » devient une **corbeille** quand la quantité est à 1 (la croix séparée disparaît, la ligne garde la place du nom) ; un produit ajouté à nouveau à la liste redevient à prendre
+- **Corrigé** : `test/screens/healthier_equivalents_ui_test.dart` (v2.9.0) bloquait la suite de tests sans fin : la feuille « + Ma liste » s'ouvrait dans l'horloge simulée du test, les écritures Hive ne se terminaient jamais et le `tearDown` attendait. Elle s'ouvre maintenant avec `runAsync`, et les traces `DEBUG` sont retirées
+- **Ajouté** : tests `test/analytics/shopping_list_in_store_test.dart` (moins cher ici, ailleurs, jamais relevé, à un centime près, tri et groupes), dépôt (`scan_repository_test.dart` : cocher, coche au scan, retirer les cochés, « Je suis chez » pour la journée), écran (`my_list_screen_test.dart` : caddie, Retirer les cochés, Par magasin, Je suis chez Carrefour) et scanner (`scan_barcode_flow_test.dart` : coché au scan, décoché par Annuler)
+
 ### v2.9.0 — 2026-12-13 — Mieux choisir : 3 équivalents mieux notés
 
 - **Ajouté** : pour un produit **Nutri-Score D ou E**, une section **« Mieux choisir »** sur la fiche produit : jusqu'à **3 équivalents de la même catégorie mieux notés d'au moins une lettre** — d'abord **ceux du foyer** (prix, magasin, prix au kg / L ; un tap ouvre leur fiche), puis des produits **Open Food Facts jamais relevés** (« Prix pas encore relevé », **+ Ma liste** avec la quantité choisie) (`HealthierEquivalents`, `lib/analytics/healthier_equivalents.dart` ; `HealthierEquivalentsSection`, `lib/widgets/healthier_equivalents_card.dart`)
@@ -469,7 +480,12 @@
 - **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1,49 €/L`) ; la contenance manquante se saisit en un tap (quantité + unité)
 
 ### 🛒 Ma liste
-- **Liste de courses** (v2.5.0) : « + Ma liste » sur la fiche produit et au scan, avec quantité. La synthèse : meilleur magasin unique (total), une barre par magasin avec l'écart, le **panier panaché** (chaque produit là où il est le moins cher) avec l'économie, les produits sans prix connu. Chaque produit : photo, moins cher connu, quantité − / +, suppression ; un tap ouvre la fiche
+- **Liste de courses** (v2.5.0) : « + Ma liste » sur la fiche produit et au scan, avec quantité. La synthèse : meilleur magasin unique (total), une barre par magasin avec l'écart, le **panier panaché** (chaque produit là où il est le moins cher) avec l'économie, les produits sans prix connu. Chaque produit : case à cocher, photo, moins cher connu, quantité − / + (à 1, la corbeille le retire) ; un tap ouvre la fiche
+- **En magasin** (v2.10.0), tout en bas sous le pouce :
+  - **cocher** un produit le range barré dans « Dans le caddie » ; **Retirer les cochés** vide la liste de ce qui a été pris ;
+  - **Par magasin** : « À prendre chez Leclerc (2) », « À prendre chez Carrefour (1) », chaque produit là où il est le moins cher ;
+  - **Je suis chez…** : la liste se trie pour ce magasin (le moins cher ici d'abord) et chaque ligne dit son prix ici et s'il est moins cher ailleurs. Valable pour la journée ; ce magasin est aussi pré-rempli au scan ;
+  - un produit de la liste **scanné se coche tout seul** à l'enregistrement de son prix (« Annuler le dernier » le décoche)
 - **Liste vide** : le panier habituel — **Où faire mes courses ?** (magasins classés du moins cher au plus cher, comparés uniquement sur des prix réellement relevés, aucun prix estimé ; conclusion dès 3 produits en commun) et **Ce que chaque magasin a de moins cher**
 
 ### 👤 Profil
@@ -615,7 +631,8 @@ prix_vif/
 │   │   ├── category_comparison.dart  # Le moins cher d'une catégorie au kg / L
 │   │   ├── price_advice.dart         # Conseil au scan (équivalent moins cher)
 │   │   ├── shopping_basket.dart      # « Où faire mes courses ? » (panier par magasin)
-│   │   └── shopping_list_analysis.dart # Synthèse de Ma liste (meilleur magasin, panier panaché)
+│   │   ├── shopping_list_analysis.dart # Synthèse de Ma liste (meilleur magasin, panier panaché)
+│   │   └── shopping_list_in_store.dart # Ma liste en magasin : « Je suis chez X », groupes « Par magasin »
 │   │
 │   ├── services/
 │   │   ├── camera_service.dart      # Service de gestion de la caméra
@@ -724,7 +741,7 @@ prix_vif/
 
 ### 🏷️ Comparer les prix
 - **Produits** (barre du bas) : tous tes produits avec leur meilleur prix ; la recherche en bas retrouve un produit par son nom, sa marque, sa catégorie ou un magasin ; les puces **En hausse** et **En baisse** montrent ce qui a changé, **Catégories** compare les marques au kg / L
-- **Ma liste** (barre du bas) : le magasin le moins cher pour ton panier habituel, et ce que chaque magasin a de moins cher
+- **Ma liste** (barre du bas) : ta liste de courses et le magasin le moins cher pour la faire ; liste vide : le magasin le moins cher pour ton panier habituel, et ce que chaque magasin a de moins cher
 - Touche un produit pour ouvrir sa fiche ; sur la fiche, touche un magasin pour le modifier
 
 ### 👤 Profil
@@ -808,6 +825,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 13 Décembre 2026 (v2.9.0 — voir Historique des versions)*
+*Dernière mise à jour : 13 Décembre 2026 (v2.10.0 — voir Historique des versions)*
 *Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*

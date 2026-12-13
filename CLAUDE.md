@@ -183,7 +183,7 @@ Règles de découpage :
 
 ### Stockage (Hive, `ScanRepository`)
 
-- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`), `product_categories`, `shopping_list` (`ShoppingListItem`, clé = clé produit).
+- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`, affichage « Par magasin » `shopping_list_by_store`, « Je suis chez X » `shopping_list_here` avec son jour), `product_categories`, `shopping_list` (`ShoppingListItem` avec sa case `checked`, clé = clé produit).
 - Sérialisation en `Map`, sans `TypeAdapter` ni `build_runner`.
 - Données de démo injectées une seule fois (`demo_seeded`) ; `removeDemoData` ne retire que les sessions de démo.
 - `saveScan` déplace les articles déjà rattachés à une autre session et supprime les sessions devenues vides.
@@ -205,6 +205,7 @@ Règles de découpage :
 - `ScanVerdict` (`scan_verdict.dart`) : la phrase du Résultat du scan (« Bon prix ici », « 0,14 € moins cher chez Leclerc », « Pas encore comparé »…), calculée avec le prix saisi sinon le dernier prix d'ici, l'évolution par rapport au dernier relevé ici (« +0,20 € (+8 %) depuis le 12/11 ici ») et le garde-fou `unusualPrice` : plus de 30 % (`unusualPriceRatio`) d'écart avec le dernier prix d'ici (sinon le plus récent ailleurs) → confirmation.
 - `PriceChange` : dernier prix contre l'achat précédent **dans le même magasin**, écart de plus d'un centime.
 - Panier (`ShoppingBasketAnalysis`) et Ma liste (`ShoppingListAnalysis`) : **aucun prix estimé**, seuls les prix réellement relevés comptent ; classement par indice de prix ; conclusion seulement à partir de 3 produits comparés en commun (`minCommonProducts`) ; panier panaché = chaque produit là où il est le moins cher.
+- Ma liste en magasin (`shopping_list_in_store.dart`, v2.10.0) : `HereAdvice` dit ce que vaut un produit de la liste dans le magasin où l'on est (`best` : le moins cher ici à un centime près ou relevé seulement ici, `cheaperElsewhere`, `notSeenHere`, `noPrice`) ; `listSections` (liste simple, triée pour ce magasin dans cet ordre) et `storeSections` (« Par magasin » : chaque produit à prendre dans son magasin le moins cher, le magasin où l'on est en premier, puis sans prix) ; les cochés forment toujours le dernier groupe. Magasins comparés sans tenir compte des majuscules (`storeKeyIn`).
 - `CategoryGroup` (moins cher de la catégorie, au kg / L) et `PriceAdvice` (conseil au scan).
 - `HealthierEquivalents` (`healthier_equivalents.dart`, v2.9.0) : pour un Nutri-Score D ou E, jusqu'à 3 équivalents de la même catégorie mieux notés d'au moins une lettre — ceux du foyer avec leur prix d'abord, puis des candidats Open Food Facts (« prix pas encore relevé »).
 
@@ -224,7 +225,7 @@ Règles de découpage :
 - « Taper ou chercher » (`product_lookup_sheet.dart`, v2.7.0) : champ en bas ; 8 à 14 chiffres → `LookupBarcode` ; un nom → tes produits (`LookupKnownProduct`), Open Food Facts seulement à la demande (`LookupOffProduct`, la recherche est limitée), sinon « Créer » (`LookupNewProduct`, produit sans code-barres).
 - Résultat du scan (`scan_result_screen.dart`, v2.6.0) : le verdict en gros tout en haut (`ScanVerdictCard`, `lib/widgets/scan/`), puis le produit (inconnu : `UnknownProductCard`, nom, contenance avec unité en un tap, « Chercher sur Open Food Facts » ; rien d'obligatoire sauf le nom d'un produit sans code-barres), le comparatif sans sa phrase de conclusion (`StorePricesCard(showVerdict: false)`, prix au kg / L sous chaque prix quand la contenance est connue), le prix et le magasin. Contenance demandée en un tap quand elle manque (`ContentsField`) ; si le Nutri-Score est D ou E, carte compacte des équivalents mieux notés (`HealthierEquivalentsCompactCard`, chargement paresseux via `loadHealthierEquivalents`). En bas : « Toujours 1,20 € » (dernier prix d'ici, remplit le prix sans clavier) au-dessus d'« Enregistrer le prix » ; à l'enregistrement, le garde-fou fait confirmer un prix inhabituel (« Corriger » / « Oui, 12,50 € »).
 - Fiche produit (`product_detail_screen.dart`) : une seule page (en-tête, `StorePricesCard` avec `onStoreTap`, `PriceEvolutionSection`, `CategorySection`, `ProductInfoSection` repliée). Si le Nutri-Score est D ou E, section « Mieux choisir » (`HealthierEquivalentsSection`) : équivalents du foyer puis Open Food Facts, cache mémoire par catégorie d'abord. En bas : « Ajouter un prix » et « Modifier » (feuille : corriger un prix, modifier un magasin, catégorie, pas le bon produit, supprimer). `openOnEvolution` fait défiler jusqu'à l'évolution.
-- Ma liste (`my_list_screen.dart`) : liste vide → panier habituel (`StoresTab`) ; sinon `ShoppingListView` (synthèse `ListSynthesisCard`, puis la liste). « + Ma liste » est sur la fiche et sur le Résultat du scan.
+- Ma liste (`my_list_screen.dart`) : liste vide → panier habituel (`StoresTab`) ; sinon `ShoppingListView` (synthèse `ListSynthesisCard`, puis la liste par groupes, puis une barre fixée en bas au-dessus du bouton Scanner : « Retirer les cochés (N) » dès qu'un produit est coché, « Je suis chez… » et la puce « Par magasin »). Chaque ligne : case à cocher, photo, prix (ou ce qu'il vaut ici), quantité − / + dont le « − » devient la corbeille à 1. « Je suis chez X » (feuille `showStorePickerSheet`) vaut pour le jour où il est choisi (`getShoppingHere`) et devient aussi le magasin pré-rempli au scan. Un produit de la liste dont le prix est enregistré au scanner se coche (`checkScannedProduct`) ; le bandeau du scanner le dit, « Annuler le dernier » le décoche. « + Ma liste » est sur la fiche et sur le Résultat du scan ; un produit ajouté à nouveau redevient à prendre.
 - Recherche (`product_search.dart`) : sans accents ni ponctuation ; chaque mot tapé doit correspondre (début de mot, milieu de mot dès 3 lettres, une faute de frappe dès 5 lettres), pondéré par champ (nom, marque, catégorie, magasin, code-barres).
 
 ### Décisions prises
@@ -245,7 +246,7 @@ Règles de découpage :
 
 - `flutter test` et `flutter analyze` avant chaque commit.
 - `test/flutter_test_config.dart` fige la date du jour (`appNow` = 1/12/2026) : l'âge des prix ne dépend pas du jour où les tests tournent.
-- Tests avec Hive réel : les écritures se font dans `tester.runAsync` (sinon le `Hive.deleteFromDisk` du `tearDown` bloque). Garder les tests d'app complète et ceux du dépôt réel dans des fichiers séparés.
+- Tests avec Hive réel : les écritures se font dans `tester.runAsync` (sinon le `Hive.deleteFromDisk` du `tearDown` bloque). Une feuille dont le choix écrit dans Hive s'ouvre avec `await tester.runAsync(() => tester.tap(...))` : la suite de l'action tourne là où la feuille a été ouverte. Garder les tests d'app complète et ceux du dépôt réel dans des fichiers séparés.
 - `MagicButton` s'anime en continu : ne jamais utiliser `pumpAndSettle` sur un écran qui en contient un.
 
 ---
@@ -260,7 +261,7 @@ Rassemblé à partir des propositions de plusieurs assistants, dédoublonné et 
 | v2.7.0 | En rayon, jamais bloqué : produit inconnu (nom, contenance, chercher une fiche) sur le Résultat du scan ; « Taper le code / chercher » sur le scanner | ✅ fait |
 | v2.8.0 | Comparer au kg / L : à côté de chaque prix (comparatif, Produits, Ma liste), contenance demandée quand elle manque, vraie page Catégorie (moins cher au kg / L en tête, Nutri-Score), catégories en français | ✅ fait |
 | v2.9.0 | Mieux choisir : pour un Nutri-Score D ou E, 3 équivalents de la même catégorie mieux notés d'au moins une lettre (ceux du foyer avec leur prix, puis Open Food Facts, « prix pas encore relevé », + Ma liste), sur la fiche et en court sur le Résultat du scan | ✅ fait |
-| v2.10.0 | Ma liste en magasin : cases à cocher, « Retirer les cochés », vue « Par magasin », « Je suis chez X », coche automatique au scan | ⏳ |
+| v2.10.0 | Ma liste en magasin : cases à cocher, « Retirer les cochés », vue « Par magasin », « Je suis chez X », coche automatique au scan | ✅ fait |
 | v2.11.0 | Le ticket qui apprend : associations ligne de ticket → produit et contenances retenues | ⏳ |
 | v2.12.0 | Confiance : suppression immédiate avec « Annuler » quelques secondes, données de démo séparées des vraies | ⏳ |
 | v2.13.0 | Ton inflation : évolution du panier habituel par magasin sur 3 mois | ⏳ |
