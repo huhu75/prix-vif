@@ -159,8 +159,10 @@ Bouton Scanner (barre du bas) ─► ScanScreen plein écran
   │                → ScanResultScreen (comparatif des magasins, prix, magasin pré-rempli ; produit inconnu à nommer)
   │                → une session `barcode` d'un article (sans code-barres : produit identifié par son nom)
   └─ Ticket : photo → compression (≤ 1024 px, JPEG 80 %) → Mistral vision (JSON)
-              → JSON brut persisté → matching Open Food Facts par nom
-              → TicketConfirmationSheet (magasin, candidats à valider) → une session `ticket`
+              → JSON brut persisté → `TicketMatcher` : ligne déjà validée (`ticket_labels`),
+                sinon matching Open Food Facts par nom ; contenance du foyer, sinon de la fiche
+              → TicketConfirmationSheet (magasin, candidats, contenances à valider) → une session `ticket`
+              → lignes validées retenues pour le ticket suivant (`TicketMatcher.learn`)
 Hors ligne : le ticket est mis en file (`pending_offline_scans`) et importé au retour du réseau.
 ```
 
@@ -172,8 +174,8 @@ Hors ligne : le ticket est mis en file (`pending_offline_scans`) et importé au 
 | `screens/` | un fichier par écran (accueil, produits, ma liste, profil, scanner, résultat du scan, fiche produit, catégorie, historique, magasins) |
 | `widgets/` | composants ; sous-dossiers par écran : `scan/`, `product_detail/`, `my_list/`, `dashboard/` (cartes communes, `StoresTab`) |
 | `analytics/` | tous les calculs de prix, sans widget, testés seuls (`test/analytics/`) |
-| `services/` | `ScanRepository` (Hive), Open Food Facts, Mistral, catégories, connectivité, caméra, export CSV, `ProductAnalysisService` (données de la fiche) |
-| `models/` | modèles Hive (`hive_models.dart`), catégorie, modèles de la fiche produit ; `models.dart` : `ScannedItem`, `ScanSession` |
+| `services/` | `ScanRepository` (Hive), Open Food Facts, Mistral, `TicketMatcher` (le ticket qui apprend), catégories, connectivité, caméra, export CSV, `ProductAnalysisService` (données de la fiche) |
+| `models/` | modèles Hive (`hive_models.dart`), catégorie, modèles de la fiche produit, ligne de ticket à confirmer (`extracted_ticket_item.dart`) ; `models.dart` : `ScannedItem`, `ScanSession` |
 | `utils/` | compression d'image, prix au kg / L (`unit_price.dart`), recherche (`product_search.dart`), formats de prix (`price_format.dart`), âge d'un prix (`dates.dart`) |
 
 Règles de découpage :
@@ -183,7 +185,7 @@ Règles de découpage :
 
 ### Stockage (Hive, `ScanRepository`)
 
-- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`, affichage « Par magasin » `shopping_list_by_store`, « Je suis chez X » `shopping_list_here` avec son jour), `product_categories`, `shopping_list` (`ShoppingListItem` avec sa case `checked`, clé = clé produit).
+- Boxes : `scans` (`StoredScan`), `articles` (`StoredArticle`, avec `scanId`), `products_cache` (`CachedProduct`, fiches OFF), `mistral_extractions` (JSON brut Mistral), `pending_offline_scans`, `settings` (magasin choisi, magasins ajoutés ou masqués, clé Mistral, drapeau `demo_seeded`, affichage « Par magasin » `shopping_list_by_store`, « Je suis chez X » `shopping_list_here` avec son jour), `product_categories`, `shopping_list` (`ShoppingListItem` avec sa case `checked`, clé = clé produit), `ticket_labels` (`StoredTicketLabel` : ligne de ticket validée → produit et contenance, clé = libellé normalisé par `normalizeForSearch`).
 - Sérialisation en `Map`, sans `TypeAdapter` ni `build_runner`.
 - Données de démo injectées une seule fois (`demo_seeded`) ; `removeDemoData` ne retire que les sessions de démo.
 - `saveScan` déplace les articles déjà rattachés à une autre session et supprime les sessions devenues vides.
@@ -213,6 +215,7 @@ Règles de découpage :
 
 - Open Food Facts : produit par EAN (`/api/v2/product/{ean}`), recherche par nom (`/cgi/search.pl`), avec repli sur Open Products Facts puis Open Beauty Facts. La recherche est limitée (~10 appels/min, HTTP 503 en rafale) : `_getWithRetry` réessaie après 1,5 s puis 3 s ; un résultat de repli n'est pas mis en cache. Recherche par catégorie pour les équivalents mieux notés (`searchByCategory`, v2.9.0) : cache mémoire partagé par catégorie (`_sharedCategoryCache`, `cachedCategoryProducts`) et appels en cours dédoublonnés (`_inFlightCategorySearches`) ; les catégories `perso:` ne sollicitent pas le réseau.
 - Matching d'une ligne de ticket (`searchByNameWithTwoPasses`, trois passes) : nom complet, puis nom nettoyé (`cleanProductName` : contenances, mots génériques, abréviations de `ticketAbbreviations` développées), puis nom nettoyé moins un ou deux mots. Le cache (`name:<nom>`) ne sert qu'au matching automatique ; une recherche tapée interroge d'abord le réseau et lève `OFFSearchUnavailableException` si personne ne répond. Les candidats sont toujours montrés à l'utilisateur.
+- Le ticket qui apprend (`TicketMatcher`, `lib/services/ticket_matcher.dart`, v2.11.0) : `matchLine` cherche d'abord la ligne dans `ticket_labels` (produit retenu, source `ticketMemorySource`, `learned`, aucun appel réseau), sinon Open Food Facts ; la contenance d'un article vient des relevés du foyer (`productContents`, hors lots et lignes comptées), sinon de la fiche (`contentsOf`). La confirmation montre « Déjà vu », la contenance (« + Contenance » en un tap, `showContentsSheet`) et, dans « Associer un produit », les produits du foyer (`searchKnownProducts`, `productFromKnown`) avant Open Food Facts. À l'import, `learn` retient chaque ligne cochée qui a une fiche ou une contenance (marque écrite comme à l'import, pour garder la même clé produit), oublie une ligne importée sans les deux. `rematchProduct` (« Pas le bon produit ? ») met aussi à jour les lignes retenues du produit. Le rejeu hors-ligne passe par `matchLine` sans rien apprendre.
 - Mistral : modèle `mistral-small-latest` (vision), réponse JSON `{"articles": [{"nom", "prix", "quantite"}]}`, produits non alimentaires compris, abréviations écrites en toutes lettres.
 - Coûts Mistral : toujours compresser l'image (l'envoi est bloqué si la compression échoue), persister le JSON brut pour rejouer le matching sans nouvel appel, mettre en cache les EAN et libellés déjà trouvés, utiliser des réponses simulées dans les tests.
 
@@ -262,7 +265,7 @@ Rassemblé à partir des propositions de plusieurs assistants, dédoublonné et 
 | v2.8.0 | Comparer au kg / L : à côté de chaque prix (comparatif, Produits, Ma liste), contenance demandée quand elle manque, vraie page Catégorie (moins cher au kg / L en tête, Nutri-Score), catégories en français | ✅ fait |
 | v2.9.0 | Mieux choisir : pour un Nutri-Score D ou E, 3 équivalents de la même catégorie mieux notés d'au moins une lettre (ceux du foyer avec leur prix, puis Open Food Facts, « prix pas encore relevé », + Ma liste), sur la fiche et en court sur le Résultat du scan | ✅ fait |
 | v2.10.0 | Ma liste en magasin : cases à cocher, « Retirer les cochés », vue « Par magasin », « Je suis chez X », coche automatique au scan | ✅ fait |
-| v2.11.0 | Le ticket qui apprend : associations ligne de ticket → produit et contenances retenues | ⏳ |
+| v2.11.0 | Le ticket qui apprend : associations ligne de ticket → produit et contenances retenues | ✅ fait |
 | v2.12.0 | Confiance : suppression immédiate avec « Annuler » quelques secondes, données de démo séparées des vraies | ⏳ |
 | v2.13.0 | Ton inflation : évolution du panier habituel par magasin sur 3 mois | ⏳ |
 

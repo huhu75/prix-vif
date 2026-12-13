@@ -65,11 +65,19 @@ bool _isCountOnly(ScannedItem item) {
 /// ticket (« x 250 g ») et lignes comptées à l'unité : sert à calculer le prix
 /// au kg / L des relevés enregistrés sans contenance. `null` si inconnue.
 PackageSize? productPackageSize(Iterable<ProductObservation> observations) {
+  final contents = productContents(observations);
+  return contents == null ? null : parsePackageSize(contents.quantity, contents.unit);
+}
+
+/// La même contenance que [productPackageSize], telle qu'elle est écrite sur
+/// l'article (« 500 » « g », ou `null` « 6 x 1,5 L ») : sert à la reporter sur
+/// une ligne de ticket (v2.11.0). `null` si inconnue.
+({double? quantity, String unit})? productContents(Iterable<ProductObservation> observations) {
   final sorted = [...observations]..sort((a, b) => b.date.compareTo(a.date));
   for (final o in sorted) {
     if (_isCountOnly(o.item) || o.item.unit!.trim().toLowerCase().startsWith('x')) continue;
     final size = parsePackageSize(o.item.quantity, o.item.unit);
-    if (size != null && size.amount > 0) return size;
+    if (size != null && size.amount > 0) return (quantity: o.item.quantity, unit: o.item.unit!.trim());
   }
   return null;
 }
