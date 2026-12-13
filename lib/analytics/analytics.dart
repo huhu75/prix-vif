@@ -7,6 +7,7 @@ export 'price_changes.dart';
 export 'product_observation.dart';
 export 'shopping_basket.dart';
 export 'shopping_list_analysis.dart';
+export 'shopping_list_in_store.dart';
 export 'store_comparison.dart';
 export 'category_comparison.dart';
 export 'healthier_equivalents.dart';

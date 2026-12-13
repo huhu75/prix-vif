@@ -226,8 +226,9 @@ class StoredMistralExtraction {
   );
 }
 
-// Table `shopping_list` (v2.5.0) : la liste de courses — un produit et la
-// quantité souhaitée. Clé = clé produit (`bc_<EAN>` ou `name_<nom>_<marque>`)
+// Table `shopping_list` (v2.5.0) : la liste de courses — un produit, la
+// quantité souhaitée et sa case cochée en magasin (v2.10.0).
+// Clé = clé produit (`bc_<EAN>` ou `name_<nom>_<marque>`)
 class ShoppingListItem {
   final String productKey;
   final String productId; // pour ouvrir la fiche produit (EAN, sinon nom)
@@ -237,6 +238,9 @@ class ShoppingListItem {
   final double quantity; // quantité souhaitée (1 par défaut)
   final DateTime addedAt;
 
+  /// Coché en magasin (pris), à la main ou par un scan (v2.10.0)
+  final bool checked;
+
   ShoppingListItem({
     required this.productKey,
     required this.productId,
@@ -245,9 +249,10 @@ class ShoppingListItem {
     this.imageUrl,
     this.quantity = 1,
     required this.addedAt,
+    this.checked = false,
   });
 
-  ShoppingListItem copyWith({double? quantity, String? name, String? brand, String? imageUrl}) =>
+  ShoppingListItem copyWith({double? quantity, String? name, String? brand, String? imageUrl, bool? checked}) =>
       ShoppingListItem(
         productKey: productKey,
         productId: productId,
@@ -256,6 +261,7 @@ class ShoppingListItem {
         imageUrl: imageUrl ?? this.imageUrl,
         quantity: quantity ?? this.quantity,
         addedAt: addedAt,
+        checked: checked ?? this.checked,
       );
 
   Map<String, dynamic> toMap() => {
@@ -266,6 +272,7 @@ class ShoppingListItem {
     'imageUrl': imageUrl,
     'quantity': quantity,
     'addedAt': addedAt.toIso8601String(),
+    'checked': checked,
   };
 
   factory ShoppingListItem.fromMap(String productKey, Map<dynamic, dynamic> map) => ShoppingListItem(
@@ -276,6 +283,7 @@ class ShoppingListItem {
     imageUrl: map['imageUrl'] as String?,
     quantity: (map['quantity'] as num?)?.toDouble() ?? 1,
     addedAt: DateTime.parse(map['addedAt'] as String),
+    checked: map['checked'] == true,
   );
 }
 

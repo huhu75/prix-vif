@@ -119,6 +119,32 @@ void main() {
       expect(find.textContaining('retiré (1,05 €)'), findsOneWidget);
     });
 
+    testWidgets('produit de Ma liste scanné : coché tout seul, décoché par « Annuler le dernier » (v2.10.0)',
+        (tester) async {
+      await tester.runAsync(() => repository.addToShoppingList(productId: '123', name: 'Lait demi-écrémé', barcode: '123'));
+      await tester.pumpWidget(MaterialApp(
+        home: ScanScreen(repository: repository, lookupBarcode: (_) async => _milk),
+      ));
+      await _settleIo(tester);
+      final scanner = tester.state<ScanScreenState>(find.byType(ScanScreen));
+      await tester.runAsync(() async {
+        scanner.handleBarcode('123');
+      });
+      await _settleIo(tester);
+
+      await tester.enterText(find.byKey(const ValueKey('scan_result_price')), '1,05');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('scan_result_save')));
+      await _settleIo(tester);
+
+      expect(repository.getShoppingList().single.checked, isTrue);
+      expect(find.byKey(const ValueKey('scan_checked_in_list')), findsOneWidget, reason: 'dit dans le bandeau');
+
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('scan_undo_last'))));
+      await _settleIo(tester);
+      expect(repository.getShoppingList().single.checked, isFalse);
+    });
+
     testWidgets('« Scanner le suivant sans enregistrer » ne garde rien', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: ScanScreen(repository: repository, lookupBarcode: (_) async => null),

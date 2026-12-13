@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:prix_vif/models.dart';
 import 'package:prix_vif/services/scan_repository.dart';
+import 'package:prix_vif/utils/dates.dart';
 
 ScannedItem _item(String id, {String name = 'Lait', String? store = 'Carrefour', double price = 1.5}) {
   return ScannedItem(
@@ -230,6 +231,47 @@ void main() {
       expect((items['scan']!.quantity, items['scan']!.unit), (500.0, 'g'));
       expect((items['ticket']!.quantity, items['ticket']!.unit), (2.0, 'x 500 g'));
       expect(items['autre']!.unit, isNull);
+    });
+  });
+
+  group('Ma liste en magasin (v2.10.0)', () {
+    test('cocher, coche au scan, retirer les cochés, ajout à nouveau décoché', () async {
+      await repository.addToShoppingList(productId: 'lait', name: 'Lait', barcode: 'lait');
+      await repository.addToShoppingList(productId: 'pain', name: 'Pain', barcode: 'pain');
+
+      await repository.setShoppingListChecked('bc_lait', true);
+      expect(repository.getShoppingList().firstWhere((i) => i.productKey == 'bc_lait').checked, isTrue);
+
+      // Coche au scan : seulement un produit de la liste, pas encore coché
+      expect(await repository.checkScannedProduct('bc_pain'), isTrue);
+      expect(await repository.checkScannedProduct('bc_pain'), isFalse);
+      expect(await repository.checkScannedProduct('bc_inconnu'), isFalse);
+
+      // Ajouté à nouveau : de nouveau à prendre
+      await repository.addToShoppingList(productId: 'pain', name: 'Pain', barcode: 'pain', quantity: 2);
+      expect(repository.getShoppingList().firstWhere((i) => i.productKey == 'bc_pain').checked, isFalse);
+
+      expect(await repository.removeCheckedFromShoppingList(), 1);
+      expect(repository.getShoppingList().map((i) => i.productKey), ['bc_pain']);
+    });
+
+    test('« Je suis chez X » vaut pour la journée, « Par magasin » est gardé', () async {
+      expect(repository.getShoppingHere(), isNull);
+      await repository.setShoppingHere('Carrefour');
+      expect(repository.getShoppingHere(), 'Carrefour');
+
+      final today = appNow;
+      appNow = () => DateTime(2026, 12, 2, 9);
+      addTearDown(() => appNow = today);
+      expect(repository.getShoppingHere(), isNull, reason: 'le lendemain, la liste reprend son ordre');
+
+      await repository.setShoppingHere('Leclerc');
+      await repository.setShoppingHere(null);
+      expect(repository.getShoppingHere(), isNull);
+
+      expect(repository.shoppingListByStore, isFalse);
+      await repository.setShoppingListByStore(true);
+      expect(repository.shoppingListByStore, isTrue);
     });
   });
 }

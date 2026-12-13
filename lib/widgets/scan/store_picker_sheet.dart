@@ -5,21 +5,27 @@ import '../../theme.dart';
 
 /// Feuille « Dans quel magasin ? » : un tap sur un magasin connu, ou un nom
 /// tapé dans « Autre magasin ». Retourne le magasin choisi, `null` si fermée.
-Future<String?> showStorePickerSheet(BuildContext context, {required List<String> stores, String? current}) {
+Future<String?> showStorePickerSheet(
+  BuildContext context, {
+  required List<String> stores,
+  String? current,
+  String title = 'Dans quel magasin ?',
+}) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppTheme.surfaceDark,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-    builder: (_) => _StorePickerSheet(stores: stores, current: current),
+    builder: (_) => _StorePickerSheet(stores: stores, current: current, title: title),
   );
 }
 
 class _StorePickerSheet extends StatefulWidget {
   final List<String> stores;
   final String? current;
+  final String title;
 
-  const _StorePickerSheet({required this.stores, required this.current});
+  const _StorePickerSheet({required this.stores, required this.current, required this.title});
 
   @override
   State<_StorePickerSheet> createState() => _StorePickerSheetState();
@@ -62,9 +68,9 @@ class _StorePickerSheetState extends State<_StorePickerSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Dans quel magasin ?',
-                style: TextStyle(color: AppTheme.textPrimary, fontSize: 20, fontWeight: FontWeight.w700),
+              Text(
+                widget.title,
+                style: const TextStyle(color: AppTheme.textPrimary, fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 14),
               Wrap(

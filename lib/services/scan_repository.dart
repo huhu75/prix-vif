@@ -5,6 +5,7 @@ import '../analytics/product_observation.dart';
 import '../models.dart';
 import '../models/hive_models.dart';
 import '../models/product_category.dart';
+import '../utils/dates.dart';
 import '../utils/unit_price.dart';
 
 // ===================================================
@@ -993,6 +994,7 @@ class ScanRepository {
             name: name,
             brand: brand,
             imageUrl: imageUrl ?? previous.imageUrl,
+            checked: false, // ajouté à nouveau : de nouveau à prendre
           );
     await _shoppingListBox.put(key, item.toMap());
     return item;
@@ -1020,5 +1022,59 @@ class ScanRepository {
   /// Vide la liste de courses
   Future<void> clearShoppingList() async {
     await _shoppingListBox.clear();
+  }
+
+  /// Coche ou décoche un produit de la liste (v2.10.0)
+  Future<void> setShoppingListChecked(String productKey, bool checked) async {
+    final existing = _shoppingListBox.get(productKey);
+    if (existing == null) return;
+    await _shoppingListBox.put(
+      productKey,
+      ShoppingListItem.fromMap(productKey, existing).copyWith(checked: checked).toMap(),
+    );
+  }
+
+  /// Un produit scanné en magasin se coche tout seul : `true` s'il était dans
+  /// la liste et pas encore coché (v2.10.0)
+  Future<bool> checkScannedProduct(String productKey) async {
+    if (!_isInitialized) return false;
+    final existing = _shoppingListBox.get(productKey);
+    if (existing == null || ShoppingListItem.fromMap(productKey, existing).checked) return false;
+    await setShoppingListChecked(productKey, true);
+    return true;
+  }
+
+  /// Fin des courses : retire les produits cochés, renvoie leur nombre (v2.10.0)
+  Future<int> removeCheckedFromShoppingList() async {
+    final checked = getShoppingList().where((item) => item.checked).map((item) => item.productKey).toList();
+    await _shoppingListBox.deleteAll(checked);
+    return checked.length;
+  }
+
+  static const String _listByStoreKey = 'shopping_list_by_store';
+  static const String _listHereKey = 'shopping_list_here';
+
+  /// Ma liste affichée « Par magasin » plutôt qu'en liste simple (v2.10.0)
+  bool get shoppingListByStore => _isInitialized && _settingsBox.get(_listByStoreKey)?['value'] == true;
+
+  Future<void> setShoppingListByStore(bool byStore) => _settingsBox.put(_listByStoreKey, {'value': byStore});
+
+  /// « Je suis chez X » : le magasin où l'on fait ses courses, valable le jour
+  /// où il a été choisi (le lendemain, la liste reprend son ordre) (v2.10.0)
+  String? getShoppingHere() {
+    if (!_isInitialized) return null;
+    final raw = _settingsBox.get(_listHereKey);
+    final name = raw?['name'] as String?;
+    final day = DateTime.tryParse(raw?['day'] as String? ?? '');
+    if (name == null || day == null || daysAgo(day) != 0) return null;
+    return name;
+  }
+
+  Future<void> setShoppingHere(String? store) async {
+    if (store == null) {
+      await _settingsBox.delete(_listHereKey);
+    } else {
+      await _settingsBox.put(_listHereKey, {'name': store, 'day': appNow().toIso8601String()});
+    }
   }
 }

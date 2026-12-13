@@ -8,6 +8,8 @@ import 'package:prix_vif/models.dart';
 import 'package:prix_vif/screens/my_list_screen.dart';
 import 'package:prix_vif/services/scan_repository.dart';
 
+import '../helpers/app_test_helpers.dart';
+
 ScannedItem _item(String id, String name, double price, String store, DateTime date) => ScannedItem(
       id: id,
       name: name,
@@ -94,7 +96,9 @@ void main() {
     await _settle(tester);
     expect(repository.shoppingListQuantity('bc_lait'), 3);
 
-    // Suppression de la lessive
+    // Suppression de la lessive (à 1, « − » devient la corbeille)
+    await tester.ensureVisible(find.byKey(const ValueKey('list_remove_bc_lessive')));
+    await tester.pump();
     await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('list_remove_bc_lessive'))));
     await _settle(tester);
     expect(repository.getShoppingList().map((i) => i.productKey), ['bc_lait']);
@@ -116,5 +120,89 @@ void main() {
     expect(find.textContaining('Tout acheter chez Leclerc : 5,99 €'), findsOneWidget);
     expect(find.byKey(const ValueKey('list_optimal_total')), findsOneWidget);
     expect(find.textContaining('tu économises 0,10 €'), findsOneWidget);
+  });
+
+  group('en magasin (v2.10.0)', () {
+    setUp(useTallTestScreen);
+    tearDown(resetTestScreen);
+
+    Future<void> fillList(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await repository.addToShoppingList(productId: 'lait', name: 'Lait', barcode: 'lait');
+        await repository.addToShoppingList(productId: 'pain', name: 'Pain', barcode: 'pain');
+        await repository.addToShoppingList(productId: 'lessive', name: 'Lessive', barcode: 'lessive');
+      });
+      await tester.pumpWidget(MaterialApp(home: MyListScreen(sessions: _sessions(), onProductTap: onProductTap, repository: repository)));
+      await _settle(tester);
+    }
+
+    Future<void> tapAndSettle(WidgetTester tester, String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pump();
+      await tester.runAsync(() => tester.tap(find.byKey(ValueKey(key))));
+      await _settle(tester);
+    }
+
+    testWidgets('case cochée : dans le caddie, puis « Retirer les cochés »', (tester) async {
+      await fillList(tester);
+      expect(find.byKey(const ValueKey('remove_checked')), findsNothing);
+
+      await tapAndSettle(tester, 'list_check_bc_lait');
+      expect(repository.getShoppingList().firstWhere((i) => i.productKey == 'bc_lait').checked, isTrue);
+      expect(find.text('Dans le caddie (1)'), findsOneWidget);
+      expect(find.text('Retirer les cochés (1)'), findsOneWidget);
+      expect(find.byKey(const ValueKey('list_qty_bc_lait')), findsNothing, reason: 'pas de quantité sur un produit pris');
+      // Le produit coché passe après les autres
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('list_item_bc_lait'))).dy,
+        greaterThan(tester.getTopLeft(find.byKey(const ValueKey('list_item_bc_lessive'))).dy),
+      );
+
+      await tapAndSettle(tester, 'remove_checked');
+      expect(repository.getShoppingList().map((i) => i.productKey), ['bc_pain', 'bc_lessive']);
+      expect(find.text('1 produit retiré de ta liste'), findsOneWidget);
+      expect(find.byKey(const ValueKey('remove_checked')), findsNothing);
+    });
+
+    testWidgets('« Par magasin » puis « Je suis chez Carrefour »', (tester) async {
+      await fillList(tester);
+
+      // Par magasin : chaque produit là où il est le moins cher
+      await tapAndSettle(tester, 'list_by_store');
+      expect(repository.shoppingListByStore, isTrue);
+      expect(find.text('À prendre chez Leclerc (2)'), findsOneWidget);
+      expect(find.text('À prendre chez Carrefour (1)'), findsOneWidget);
+
+      // « Je suis chez… » : la feuille des magasins (ouverte hors de l'horloge
+      // simulée : le choix écrit dans Hive)
+      await tester.runAsync(() => tester.tap(find.byKey(const ValueKey('list_here'))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Tu es dans quel magasin ?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('store_pick_Carrefour')));
+      await _settle(tester);
+
+      expect(repository.getShoppingHere(), 'Carrefour');
+      expect(repository.getSelectedStore(), 'Carrefour', reason: 'pré-rempli au scan');
+      expect(find.text('Je suis chez Carrefour'), findsOneWidget);
+      expect(find.text('À prendre ici, chez Carrefour (1)'), findsOneWidget);
+      String subtitle(String key) => tester.widget<Text>(find.byKey(ValueKey('list_subtitle_$key'))).data!;
+      expect(subtitle('bc_pain'), '1,00 € ici · le moins cher');
+      expect(subtitle('bc_lait'), '1,20 € ici · 0,21 € de moins chez Leclerc');
+
+      // Retour à la liste simple : triée pour Carrefour
+      await tapAndSettle(tester, 'list_by_store');
+      expect(find.text('Triée pour Carrefour : le moins cher ici d\'abord'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('list_item_bc_pain'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('list_item_bc_lait'))).dy),
+      );
+
+      // Plus en magasin : la liste reprend son ordre
+      await tapAndSettle(tester, 'list_here_clear');
+      expect(repository.getShoppingHere(), isNull);
+      expect(find.text('Je suis chez…'), findsOneWidget);
+      expect(find.textContaining('Triée pour'), findsNothing);
+    });
   });
 }
