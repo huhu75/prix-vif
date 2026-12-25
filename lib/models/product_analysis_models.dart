@@ -4,10 +4,17 @@
 
 import 'package:flutter/material.dart';
 
+import '../utils/unit_price.dart';
+
 /// Point de prix pour l'historique d'un produit dans un magasin
 class PricePoint {
   final DateTime date;
+
+  /// Prix d'un article
   final double price;
+
+  /// Nombre d'articles payés (plus d'un pour une ligne de ticket « 2 × Lait »)
+  final double articleCount;
   final double? quantity;
   final String? unit;
   final String articleId;
@@ -15,10 +22,17 @@ class PricePoint {
   PricePoint({
     required this.date,
     required this.price,
+    this.articleCount = 1,
     this.quantity,
     this.unit,
     required this.articleId,
   });
+
+  /// Prix payé pour tous les articles
+  double get paidPrice => price * articleCount;
+
+  /// Prix au kg / L / unité, `null` si la contenance est inconnue
+  UnitPrice? get unitPrice => UnitPrice.of(paidPrice, quantity, unit);
 
   /// Crée un PricePoint depuis un article stocké
   factory PricePoint.fromStoredArticle(Map<String, dynamic> articleMap, String articleId) {

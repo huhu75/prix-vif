@@ -183,6 +183,19 @@ String formatPackageSize(PackageSize size) {
   if (packQuantity != null && !RegExp(r'\d').hasMatch(unit)) {
     return (quantity: count, unit: 'x ${formatAmount(packQuantity)} $unit');
   }
-  // Contenance déjà composée (« 6 x 1,5 L ») : on ne peut pas l'empiler
-  return (quantity: packQuantity, unit: unit);
+  // Contenance déjà composée (« 6 x 1,5 L », un pack vendu tel quel) : deux
+  // packs font « 2 » « x 9 L ». Illisible, elle cède la place au nombre
+  // d'articles, sans lequel le prix de la ligne passerait pour celui d'un seul.
+  final size = parsePackageSize(packQuantity, unit);
+  return (quantity: count, unit: size == null ? 'unité' : 'x ${formatPackageSize(size)}');
+}
+
+/// Nombre d'articles d'une ligne de ticket enregistrée par [ticketLineQuantity]
+/// (« 2 » « x 1 L », « 3 » « unité »). 1 dans tous les autres cas, dont un pack
+/// vendu tel quel (« 6 x 1,5 L », sans quantité). Moins de 1 pour un article
+/// au poids (« 0,652 » « unité ») : son prix se compare alors au kilo.
+double ticketLineCount(double? quantity, String? unit) {
+  final text = unit?.trim().toLowerCase() ?? '';
+  final isCount = text == 'unité' || RegExp(r'^x\s*\d').hasMatch(text);
+  return isCount && quantity != null && quantity > 0 ? quantity : 1;
 }

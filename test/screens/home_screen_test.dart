@@ -103,6 +103,28 @@ void main() {
       expect(find.text('Ce qui a augmenté'), findsNothing);
     });
 
+    testWidgets('derniers scans : une ligne de ticket « 2 × Lait » au prix d\'un lait', (tester) async {
+      final now = DateTime(2026, 11, 28);
+      await pumpHome(tester, [
+        ScanSession(id: 'rayon', date: now, items: [_item('1', 'Lait', 1.20, 'Lidl', now)]),
+        ScanSession(id: 'ticket', date: now, type: 'ticket', items: [
+          ScannedItem(
+            id: '2',
+            name: 'Lait',
+            price: 2.10,
+            quantity: 2,
+            unit: 'x 1 L',
+            scanDate: now.add(const Duration(hours: 1)),
+            barcode: 'lait',
+            storeName: 'Leclerc',
+          ),
+        ]),
+      ]);
+      final card = find.byKey(const ValueKey('home_recent_lait'));
+      expect(find.descendant(of: card, matching: find.text('1,05 €')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Meilleur prix')), findsOneWidget);
+    });
+
     testWidgets('ton inflation : les magasins, un tap ouvre Produits « En hausse »', (tester) async {
       final before = DateTime(2026, 9, 3);
       final now = DateTime(2026, 11, 28);

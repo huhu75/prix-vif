@@ -161,8 +161,8 @@ class BasketInflation {
       productId: latest.productId,
       name: latest.item.name,
       brand: latest.item.brand,
-      before: reference.pricePerArticle,
-      after: latest.pricePerArticle,
+      before: reference.price,
+      after: latest.price,
       beforeDate: reference.date,
       afterDate: latest.date,
     );

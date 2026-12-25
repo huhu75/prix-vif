@@ -79,6 +79,10 @@ class ProductAnalysisService {
     return null;
   }
 
+  /// Prix d'un article d'un relevé de [ScanRepository.getPriceHistoryByStore]
+  static double _articlePrice(Map<String, dynamic> raw) =>
+      (raw['price'] as num).toDouble() / (raw['articleCount'] as double);
+
   /// Analyse locale du produit (sans réseau)
   ProductAnalysisResult buildAnalysis(String productId, String productName) {
     final historyByStore = repository.getPriceHistoryByStore(productId);
@@ -96,7 +100,8 @@ class ProductAnalysisService {
         pricePoints: entry.value
             .map((raw) => PricePoint(
                   date: DateTime.parse(raw['date'] as String),
-                  price: (raw['price'] as num).toDouble(),
+                  price: _articlePrice(raw),
+                  articleCount: raw['articleCount'] as double,
                   quantity: (raw['quantity'] as num?)?.toDouble(),
                   unit: raw['unit'] as String?,
                   articleId: raw['id'] as String,
@@ -110,7 +115,7 @@ class ProductAnalysisService {
     for (final entry in historyByStore.entries) {
       final rawPoints = entry.value;
       if (rawPoints.isEmpty) continue;
-      final prices = rawPoints.map((p) => (p['price'] as num).toDouble()).toList();
+      final prices = rawPoints.map(_articlePrice).toList();
       storePrices[entry.key] = StorePriceInfo(
         storeName: entry.key,
         averagePrice: prices.reduce((a, b) => a + b) / prices.length,

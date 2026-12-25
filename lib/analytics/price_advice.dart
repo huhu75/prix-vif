@@ -100,8 +100,13 @@ class PriceAdvice {
     if (effectivePrice != null) {
       unitPrice = UnitPrice.of(effectivePrice, quantity, unit);
       if (unitPrice == null && observations.isNotEmpty) {
-        final reference = observations.reduce((a, b) => b.date.isAfter(a.date) ? b : a).item;
-        unitPrice = UnitPrice.of(effectivePrice, reference.quantity, reference.unit);
+        // Contenance d'un article : celle d'une ligne de ticket « 2 x 1 L » est 1 L
+        final reference = observations.reduce((a, b) => b.date.isAfter(a.date) ? b : a);
+        unitPrice = UnitPrice.of(
+          effectivePrice * reference.articleCount,
+          reference.item.quantity,
+          reference.item.unit,
+        );
       }
     }
 

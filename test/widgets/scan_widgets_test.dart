@@ -68,10 +68,15 @@ void main() {
     );
 
     expect(find.text('Ticket de Leclerc'), findsOneWidget);
+    // Le prix lu est celui de la ligne : 6 bouteilles pour 5,34 €, pas 6 × 5,34 €
+    expect(find.text('5,34 €'), findsOneWidget);
+    expect(find.text('6 x 0,89 €'), findsOneWidget);
+    expect(find.text('IMPORTER 3 ARTICLES (7,54 €)'), findsOneWidget);
     await tester.tap(find.textContaining('IMPORTER 3 ARTICLES'));
     await _settle(tester);
 
     final imported = result()!;
+    expect(imported.first.price, 5.34);
     expect(imported.length, 3);
     expect(imported.map((i) => i.id).toSet().length, 3);
     expect(imported.every((i) => i.storeName == 'Leclerc'), isTrue);

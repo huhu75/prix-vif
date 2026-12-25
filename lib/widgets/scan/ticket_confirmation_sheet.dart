@@ -64,7 +64,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
 
   double get _totalAmount => _items
       .where((item) => item.isSelected)
-      .fold(0.0, (sum, item) => sum + (item.price * item.quantity));
+      .fold(0.0, (sum, item) => sum + item.price);
 
   int get _selectedCount => _items.where((item) => item.isSelected).length;
 
@@ -578,7 +578,7 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
-                                    formatEuros(item.price * item.quantity),
+                                    formatEuros(item.price),
                                     style: const TextStyle(
                                       color: AppTheme.primary,
                                       fontWeight: FontWeight.bold,
@@ -586,7 +586,8 @@ class _TicketConfirmationSheetState extends State<TicketConfirmationSheet> {
                                     ),
                                   ),
                                   Text(
-                                    '${item.quantity.toInt()} x ${formatEuros(item.price)}',
+                                    '${formatAmount(item.quantity).replaceAll('.', ',')} x '
+                                    '${formatEuros(item.articlePrice)}',
                                     style: const TextStyle(
                                       color: AppTheme.textMuted,
                                       fontSize: 11,

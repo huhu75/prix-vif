@@ -15,12 +15,12 @@ final _item = ScannedItem(
 );
 
 /// Ouvre la fenêtre d'édition et renvoie une fonction qui lit son résultat
-Future<ArticleEditResult? Function()> _openDialog(WidgetTester tester) async {
+Future<ArticleEditResult? Function()> _openDialog(WidgetTester tester, [ScannedItem? item]) async {
   ArticleEditResult? result;
   await tester.pumpWidget(MaterialApp(
     home: Builder(
       builder: (context) => ElevatedButton(
-        onPressed: () async => result = await showArticleEditDialog(context, _item),
+        onPressed: () async => result = await showArticleEditDialog(context, item ?? _item),
         child: const Text('ouvrir'),
       ),
     ),
@@ -48,6 +48,19 @@ void main() {
     expect(updated.price, 1.99);
     expect(updated.storeName, 'Leclerc');
     expect(updated.quantity, 1);
+  });
+
+  testWidgets('ligne de ticket de plusieurs articles : le prix demandé est celui des deux', (tester) async {
+    await _openDialog(
+      tester,
+      ScannedItem(id: 'b', name: 'Lait', price: 2.10, quantity: 2, unit: 'x 1 L', scanDate: DateTime(2026, 11, 17)),
+    );
+    expect(find.text('Prix payé pour les 2'), findsOneWidget);
+    expect(find.text('Soit 1,05 €/L'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('edit_quantity')), '1');
+    await tester.pump();
+    expect(find.text('Prix'), findsOneWidget);
   });
 
   testWidgets('un prix invalide bloque l\'enregistrement', (tester) async {

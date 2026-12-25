@@ -58,6 +58,30 @@ void main() {
       expect((unknown.quantity, unknown.unit), (3.0, 'unité'));
     });
 
+    test('ligne de ticket : deux packs d\'eau gardent leur nombre et leur contenance', () {
+      final packs = ticketLineQuantity(count: 2, packUnit: '6 x 1,5 L');
+      expect((packs.quantity, packs.unit), (2.0, 'x 9 L'));
+      expect(UnitPrice.of(7.08, packs.quantity, packs.unit)!.value, closeTo(0.393, 0.001));
+      // Un seul pack : la contenance telle quelle
+      final one = ticketLineQuantity(count: 1, packUnit: '6 x 1,5 L');
+      expect((one.quantity, one.unit), (null, '6 x 1,5 L'));
+      // Contenance illisible : le nombre d'articles compte plus qu'elle
+      final unreadable = ticketLineQuantity(count: 2, packUnit: 'lot de 3 boîtes');
+      expect((unreadable.quantity, unreadable.unit), (2.0, 'unité'));
+    });
+
+    test('nombre d\'articles d\'une ligne de ticket', () {
+      expect(ticketLineCount(2, 'x 1 L'), 2);
+      expect(ticketLineCount(3, 'unité'), 3);
+      expect(ticketLineCount(1, 'unité'), 1);
+      expect(ticketLineCount(0.652, 'unité'), 0.652);
+      expect(ticketLineCount(null, '6 x 1,5 L'), 1);
+      expect(ticketLineCount(500, 'g'), 1);
+      expect(ticketLineCount(6, 'pièces'), 1);
+      expect(ticketLineCount(0, 'unité'), 1);
+      expect(ticketLineCount(null, null), 1);
+    });
+
     test('formattedQuantity sans « .0 » inutile', () {
       final item = ScannedItem(id: '1', name: 'Eau', price: 1, quantity: 6, unit: 'x 1.5L', scanDate: DateTime(2026));
       expect(item.formattedQuantity, '6 x 1.5L');

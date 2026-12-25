@@ -8,6 +8,17 @@
 
 ## 📋 Historique des versions
 
+### v2.13.1 — 2026-12-25 — Deux laits ne sont pas une hausse
+
+- **Corrigé** : une ligne de ticket de plusieurs articles (« 2 × Lait, 2,10 € ») se compare maintenant au prix **d'un** article (1,05 €) partout : hausses et baisses, comparatif des magasins, verdict et garde-fou du Résultat du scan, « Toujours X € », Où économiser, derniers scans, panier habituel, Ma liste, « Taper ou chercher », page Catégorie, conseil d'achat, courbe et relevés de la fiche. Avant, deux laits achetés ensemble passaient pour une hausse de 100 %, et le magasin pour le plus cher. Tes relevés déjà enregistrés sont corrigés d'eux-mêmes : rien n'est modifié dans tes données
+- **Corrigé** : la **confirmation du ticket** multipliait le prix de la ligne par la quantité (« 2 × 2,10 € = 4,20 € »). Elle montre le prix payé (2,10 €), le prix d'un article (« 2 x 1,05 € ») et le vrai total sur le bouton Importer
+- **Corrigé** : deux packs identiques sur un ticket (« 2 × 6 x 1,5 L ») gardent leur nombre à l'import, au lieu de passer pour un seul pack au double du prix. Un ticket importé avant cette version n'a pas gardé ce nombre : son prix se corrige à la main
+- **Corrigé** : « Ajouter un prix » après une ligne de ticket « 3 unité » enregistre un seul article
+- **Modifié** : dans l'évolution du prix, un achat de plusieurs articles précise ce qui a été payé (« 2 pour 2,10 € »), et la correction d'un prix demande « Prix payé pour les 2 »
+- **Inchangé** : l'historique, le total des sessions et l'export CSV gardent le prix payé ; le prix au kg / L tenait déjà compte du nombre d'articles
+- **Corrigé** : exemples du premier lancement : le pack d'eau du ticket est à 5,34 € les 6 bouteilles, et non 0,89 €
+- **Ajouté** : tests `test/analytics/ticket_lines_test.dart` (chaque calcul, packs vendus tels quels, articles au poids) et `test/services/ticket_lines_service_test.dart` (fiche produit et dépôt réel) ; confirmation du ticket, correction d'un article et Accueil complétés
+
 ### v2.13.0 — 2026-12-25 — Ton inflation
 
 - **Ajouté** : **« Ton inflation »** : de combien ton panier habituel a augmenté (ou baissé) dans chaque magasin, sur 3 mois. Le total des mêmes produits, au même endroit, avant et maintenant : « Carrefour · Les 5 mêmes produits · 12,13 € → 13,07 € · +8 % en 3 mois » (`BasketInflation`, `lib/analytics/basket_inflation.dart`)
@@ -726,6 +737,7 @@ prix_vif/
 
 ### Couche d'analyse
 - Les calculs (prix par magasin, panier par magasin, changements de prix, inflation du panier) vivent dans `lib/analytics/`, sans dépendance à Flutter UI : les écrans ne font qu'afficher leurs résultats
+- Une ligne de ticket de plusieurs articles (« 2 × Lait ») porte le prix payé pour tous ; les calculs comparent le prix d'un seul (`ProductObservation.price`)
 
 ### Gestion d'État
 - État local avec `setState`
@@ -861,6 +873,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 25 Décembre 2026 (v2.13.0 — voir Historique des versions)*
+*Dernière mise à jour : 25 Décembre 2026 (v2.13.1 — voir Historique des versions)*
 *Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser, « Ton inflation » (le panier habituel par magasin, sur 3 mois) et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, données corrigeables et export CSV, suppressions immédiates avec « Annuler », exemples du premier lancement signalés puis retirés au premier vrai prix ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser, « Ton inflation » (le panier habituel par magasin, sur 3 mois) et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, lignes de plusieurs articles comparées au prix d'un seul, données corrigeables et export CSV, suppressions immédiates avec « Annuler », exemples du premier lancement signalés puis retirés au premier vrai prix ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*

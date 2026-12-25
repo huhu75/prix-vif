@@ -80,6 +80,14 @@ class _ArticleEditDialogState extends State<_ArticleEditDialog> {
     return UnitPrice.of(price, _parseNumber(_quantity.text), _unit.text.trim());
   }
 
+  /// « Prix », ou « Prix payé pour les 2 » pour une ligne de plusieurs
+  /// articles (« Prix payé » pour un article au poids, « 0,652 »)
+  String get _priceLabel {
+    final count = ticketLineCount(_parseNumber(_quantity.text), _unit.text);
+    if (count > 1) return 'Prix payé pour les ${formatAmount(count).replaceAll('.', ',')}';
+    return count < 1 ? 'Prix payé' : 'Prix';
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final quantityText = _quantity.text.trim();
@@ -137,7 +145,7 @@ class _ArticleEditDialogState extends State<_ArticleEditDialog> {
               TextFormField(
                 key: const ValueKey('edit_price'),
                 controller: _price,
-                decoration: _decoration('Prix', suffix: '€'),
+                decoration: _decoration(_priceLabel, suffix: '€'),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 validator: (v) {
                   final price = _parseNumber(v ?? '');

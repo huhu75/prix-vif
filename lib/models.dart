@@ -189,7 +189,7 @@ class ScanSession {
           id: '4',
           name: 'Eau Minerale',
           brand: 'Evian',
-          price: 0.89,
+          price: 5.34, // les 6 bouteilles
           quantity: 6,
           unit: 'x 1.5L',
           scanDate: DateTime.now().subtract(const Duration(days: 4, hours: 14)),
