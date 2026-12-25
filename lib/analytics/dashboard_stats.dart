@@ -1,5 +1,6 @@
 import '../models.dart';
 import '../models/product_category.dart';
+import 'basket_inflation.dart';
 import 'category_comparison.dart';
 import 'price_changes.dart';
 import 'shopping_basket.dart';
@@ -24,12 +25,16 @@ class DashboardStats {
   /// Onglet Évolution : changements de prix, de la plus forte hausse à la plus forte baisse
   final List<PriceChange> priceChanges;
 
+  /// « Ton inflation » : évolution du panier habituel par magasin, sur 3 mois
+  final BasketInflation inflation;
+
   DashboardStats({
     required this.productPrices,
     this.categoryGroups = const [],
     this.categories = const {},
     required this.shoppingBasket,
     required this.priceChanges,
+    this.inflation = const BasketInflation(),
   });
 
   /// Catégorie d'un produit de [productPrices]
@@ -75,6 +80,7 @@ class DashboardStats {
       categories: categories,
       shoppingBasket: ShoppingBasketAnalysis.calculate(sessions),
       priceChanges: PriceChange.calculate(sessions),
+      inflation: BasketInflation.calculate(sessions),
     );
   }
 }

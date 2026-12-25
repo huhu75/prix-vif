@@ -1,6 +1,6 @@
 // Accueil : la recherche fixée en haut (comme Leboncoin), les catégories,
-// le magasin le moins cher pour ton panier, où économiser, tes derniers scans
-// et ce qui a augmenté
+// le magasin le moins cher pour ton panier, où économiser, tes derniers scans,
+// ton inflation et ce qui a augmenté
 import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
@@ -9,6 +9,7 @@ import '../models/product_category.dart';
 import '../theme.dart';
 import '../utils/price_format.dart';
 import '../utils/product_search.dart';
+import '../widgets/dashboard/inflation_card.dart';
 import '../widgets/logo.dart';
 import '../widgets/magic_button.dart';
 
@@ -43,7 +44,7 @@ class HomeScreen extends StatelessWidget {
   /// « Tout voir » des derniers scans : onglet Produits
   final VoidCallback onSeeProducts;
 
-  /// « Tout voir » des hausses : onglet Produits, sur l'évolution des prix
+  /// « Tout voir » de l'inflation et des hausses : onglet Produits, « En hausse »
   final VoidCallback onSeeIncreases;
   final ProductTap onProductTap;
 
@@ -60,6 +61,10 @@ class HomeScreen extends StatelessWidget {
   /// rangée (un ou deux ronds seuls ressemblent à un écran inachevé)
   static const int _maxCategories = 8;
   static const int _minCategories = 3;
+
+  /// Magasins affichés dans « Ton inflation » (les plus fortes hausses ; tous
+  /// sont dans Produits)
+  static const int _maxInflationStores = 3;
 
   // Onglets de la fiche produit
   static const int _evolutionTab = 1;
@@ -156,6 +161,24 @@ class HomeScreen extends StatelessWidget {
                     onProductTap(productIdOf(recent[i].item), recent[i].item.name, initialTabIndex: _storesTab),
               ),
             ),
+          ),
+        ),
+
+      // Ton inflation : le panier habituel par magasin, sur 3 mois
+      // (seulement s'il y a assez de produits relevés deux fois pour conclure)
+      if (stats.inflation.isConclusive)
+        _Section(
+          title: 'Ton inflation',
+          onSeeAll: onSeeIncreases,
+          child: _GlassList(
+            children: [
+              for (final store in stats.inflation.stores.take(_maxInflationStores))
+                InflationStoreRow(
+                  key: ValueKey('home_inflation_${store.storeName}'),
+                  store: store,
+                  onTap: onSeeIncreases,
+                ),
+            ],
           ),
         ),
 

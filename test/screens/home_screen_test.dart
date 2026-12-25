@@ -103,8 +103,39 @@ void main() {
       expect(find.text('Ce qui a augmenté'), findsNothing);
     });
 
+    testWidgets('ton inflation : les magasins, un tap ouvre Produits « En hausse »', (tester) async {
+      final before = DateTime(2026, 9, 3);
+      final now = DateTime(2026, 11, 28);
+      await pumpHome(tester, [
+        ScanSession(id: 'inflation', date: now, items: [
+          for (final (i, (name, was, price)) in const [('Lait', 1.00, 1.10), ('Pain', 2.00, 2.40), ('Café', 2.00, 2.00)].indexed) ...[
+            _item('c$i', name, was, 'Carrefour', before),
+            _item('d$i', name, price, 'Carrefour', now),
+            _item('l$i', name, was, 'Leclerc', before),
+            _item('m$i', name, was, 'Leclerc', now),
+          ],
+        ]),
+      ]);
+
+      expect(find.text('Ton inflation'), findsOneWidget);
+      final carrefour = find.byKey(const ValueKey('home_inflation_Carrefour'));
+      final leclerc = find.byKey(const ValueKey('home_inflation_Leclerc'));
+      expect(find.descendant(of: carrefour, matching: find.text('+10 %')), findsOneWidget);
+      expect(find.descendant(of: carrefour, matching: find.text('Les 3 mêmes produits\n5,00 € → 5,50 €')), findsOneWidget);
+      expect(find.descendant(of: leclerc, matching: find.text('stable')), findsOneWidget);
+      expect(tester.getTopLeft(carrefour).dy, lessThan(tester.getTopLeft(leclerc).dy));
+
+      await tester.ensureVisible(carrefour);
+      await tester.pump();
+      await tester.tap(carrefour);
+      expect(calls, ['increases']);
+    });
+
     testWidgets('panier, derniers scans et hausses, qui ouvrent la fiche du produit', (tester) async {
       await pumpHome(tester, _sessions());
+
+      // Relevés à 10 jours d'écart : trop peu pour parler d'inflation
+      expect(find.text('Ton inflation'), findsNothing);
 
       // Le bouton Scanner de la barre du bas suffit : pas de tuiles en double
       expect(find.byKey(const ValueKey('home_first_scan')), findsNothing);
