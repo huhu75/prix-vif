@@ -119,7 +119,8 @@ class _PricePointRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final date = point.date;
-    final unitPrice = UnitPrice.of(point.price, point.quantity, point.unit);
+    final unitPrice = point.unitPrice;
+    final count = point.articleCount;
     return InkWell(
       key: ValueKey('price_point_${point.articleId}'),
       onTap: onTap,
@@ -152,6 +153,12 @@ class _PricePointRow extends StatelessWidget {
                 ),
                 if (unitPrice != null)
                   Text(unitPrice.format(), style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
+                // Ligne de ticket : ce qui a été payé, comme dans la correction
+                if (count != 1)
+                  Text(
+                    '${formatAmount(count).replaceAll('.', ',')} pour ${formatEuros(point.paidPrice)}',
+                    style: const TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                  ),
               ],
             ),
             if (onTap != null) ...[

@@ -5,6 +5,8 @@ import '../services/open_food_facts_service.dart';
 class ExtractedTicketItem {
   /// Libellé tel qu'il est écrit sur le ticket
   final String rawName;
+
+  /// Prix payé pour toute la ligne (celui demandé à Mistral)
   final double price;
 
   /// Nombre d'articles de la ligne
@@ -33,6 +35,9 @@ class ExtractedTicketItem {
     String? contentsUnit,
   })  : contentsQuantity = contentsUnit == null ? matchedProduct?.quantity : contentsQuantity,
         contentsUnit = contentsUnit ?? matchedProduct?.unit;
+
+  /// Prix d'un seul article de la ligne
+  double get articlePrice => quantity > 0 ? price / quantity : price;
 
   /// La contenance est connue
   bool get hasContents => contentsUnit != null && contentsUnit!.trim().isNotEmpty;

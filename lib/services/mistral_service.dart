@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 /// Modèle pour un article extrait d'un ticket par Mistral AI
 class ExtractedArticle {
   final String name;
+
+  /// Prix total payé pour la ligne, pas celui d'un article
   final double price;
   final double quantity;
 
@@ -157,8 +159,8 @@ Réponds UNIQUEMENT avec un JSON valide sous la forme suivante, sans bloc de cod
       "articles": [
         {"nom": "Lait Candia Demi Ecreme", "prix": 1.49, "quantite": 1},
         {"nom": "Nutella 400g", "prix": 3.89, "quantite": 1},
-        {"nom": "Evian eau minerale", "prix": 0.89, "quantite": 6},
-        {"nom": "Coca-Cola Canette 33cl", "prix": 0.79, "quantite": 4}
+        {"nom": "Evian eau minerale", "prix": 5.34, "quantite": 6},
+        {"nom": "Coca-Cola Canette 33cl", "prix": 3.16, "quantite": 4}
       ]
     }
     ''';
@@ -166,8 +168,8 @@ Réponds UNIQUEMENT avec un JSON valide sous la forme suivante, sans bloc de cod
     final articles = [
       ExtractedArticle(name: 'Lait Candia Demi Ecreme', price: 1.49, quantity: 1),
       ExtractedArticle(name: 'Nutella 400g', price: 3.89, quantity: 1),
-      ExtractedArticle(name: 'Evian eau minerale', price: 0.89, quantity: 6),
-      ExtractedArticle(name: 'Coca-Cola Canette 33cl', price: 0.79, quantity: 4),
+      ExtractedArticle(name: 'Evian eau minerale', price: 5.34, quantity: 6),
+      ExtractedArticle(name: 'Coca-Cola Canette 33cl', price: 3.16, quantity: 4),
     ];
 
     return MistralExtractionResult(

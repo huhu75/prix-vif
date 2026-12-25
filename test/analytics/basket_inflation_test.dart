@@ -22,7 +22,7 @@ ScannedItem _item(String name, double price, String store, DateTime date, {doubl
     );
 
 List<ScanSession> _sessions(List<ScannedItem> items) =>
-    [ScanSession(id: 's', date: _today, items: items)];
+    [ScanSession(id: 's', date: _today, type: 'ticket', items: items)];
 
 /// Un produit relevé le 5 septembre puis le 25 novembre
 List<ScannedItem> _pair(String name, double before, double after, String store) => [

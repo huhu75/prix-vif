@@ -25,7 +25,7 @@ void main() {
   final sessions = [
     _scan('a', 2, _item('a', placeholderProductName('761'), 1.90, 'Lidl', 2, barcode: '761')),
     _scan('b', 5, _item('b', 'Sablés de Retz', 2.10, 'Carrefour', 5, barcode: '761', brand: 'Marque inconnue', quantity: 250, unit: 'g')),
-    _scan('c', 9, _item('c', 'SABLES RETZ', 3.80, 'Carrefour', 9, barcode: '761', quantity: 2, unit: 'x 250 g'), type: 'ticket'),
+    _scan('c', 9, _item('c', 'SABLES RETZ', 4.20, 'Carrefour', 9, barcode: '761', quantity: 2, unit: 'x 250 g'), type: 'ticket'),
     _scan('d', 7, _item('d', 'Bananes', 1.99, 'Lidl', 7, brand: 'Bio Village')),
     _scan('e', 8, _item('e', placeholderProductName('99887766'), 0.80, 'Aldi', 8, barcode: '99887766')),
   ];

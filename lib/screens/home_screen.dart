@@ -16,16 +16,19 @@ import '../widgets/magic_button.dart';
 /// Un produit scanné récemment, avec sa place face aux autres magasins
 class _RecentScan {
   final ScannedItem item;
+
+  /// Prix d'un article (une ligne de ticket « 2 × Lait » porte le prix des deux)
+  final double price;
   final String? store;
   final ProductStorePrices? prices;
 
-  _RecentScan(this.item, this.store, this.prices);
+  _RecentScan(this.item, this.price, this.store, this.prices);
 
   /// Écart avec le magasin le moins cher (0 si c'est le moins cher, `null` si seul)
   double? get gapToCheapest {
     final p = prices;
     if (p == null || p.storeCount < 2) return null;
-    return item.price - p.cheapest.price;
+    return price - p.cheapest.price;
   }
 }
 
@@ -90,7 +93,7 @@ class HomeScreen extends StatelessWidget {
     final seen = <String>{};
     return [
       for (final o in observations)
-        if (seen.add(o.key)) _RecentScan(o.item, o.storeName, byKey[o.key]),
+        if (seen.add(o.key)) _RecentScan(o.item, o.price, o.storeName, byKey[o.key]),
     ].take(8).toList();
   }
 
@@ -754,7 +757,7 @@ class _RecentScanCard extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              formatEuros(item.price),
+              formatEuros(scan.price),
               style: const TextStyle(color: AppTheme.primary, fontSize: 16, fontWeight: FontWeight.w800),
             ),
             Text(

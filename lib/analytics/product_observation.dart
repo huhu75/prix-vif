@@ -39,18 +39,23 @@ class ProductObservation {
   /// Prix au kg / L / unité, `null` si la contenance est inconnue
   final UnitPrice? unitPrice;
 
+  /// Nombre d'articles payés : 1, sauf une ligne de ticket (« 2 × Lait »). Un
+  /// code-barres scanné en rayon est toujours un seul article.
+  final double articleCount;
+
   ProductObservation(this.item, ScanSession session)
       : key = productKeyOf(item),
         productId = productIdOf(item),
         storeName = resolveStoreName(item, session),
-        unitPrice = item.unitPrice;
+        unitPrice = item.unitPrice,
+        articleCount = session.type == 'ticket' ? ticketLineCount(item.quantity, item.unit) : 1;
 
-  double get price => item.price;
+  /// Prix d'**un** article, le seul qui se compare d'un relevé à l'autre
+  double get price => paidPrice / articleCount;
+
+  /// Prix payé, pour tous les articles de la ligne (celui de la session)
+  double get paidPrice => item.price;
   DateTime get date => item.scanDate;
-
-  /// Prix d'un seul article : une ligne de ticket « 2 × Lait » (« 2 unité » ou
-  /// « 2 » « x 1 L ») porte le prix des deux
-  double get pricePerArticle => price / _articleCount(item);
 
   /// Toutes les observations d'une liste de sessions, dans l'ordre des sessions.
   static List<ProductObservation> fromSessions(List<ScanSession> sessions) => [
@@ -63,15 +68,6 @@ class ProductObservation {
 bool _isCountOnly(ScannedItem item) {
   final unit = item.unit?.trim().toLowerCase() ?? '';
   return unit.isEmpty || unit == 'unité';
-}
-
-/// Nombre d'articles d'un relevé : 1, sauf une ligne de ticket qui en compte
-/// plusieurs (voir `ticketLineQuantity`)
-double _articleCount(ScannedItem item) {
-  final unit = item.unit?.trim().toLowerCase() ?? '';
-  final count = item.quantity ?? 1;
-  final isTicketCount = unit == 'unité' || RegExp(r'^x\s*\d').hasMatch(unit);
-  return isTicketCount && count > 1 ? count : 1;
 }
 
 /// Contenance d'un article du produit (la plus récente lisible), hors lots de
@@ -100,12 +96,12 @@ PackageSize? productPackageSize(Iterable<ProductObservation> observations) {
 /// d'une ligne de ticket)
 UnitPrice? unitPriceOf(ProductObservation observation, PackageSize? size) {
   final countOnly = _isCountOnly(observation.item);
-  if (size == null || observation.price <= 0 || (!countOnly && observation.unitPrice != null)) {
+  if (size == null || observation.paidPrice <= 0 || (!countOnly && observation.unitPrice != null)) {
     return observation.unitPrice;
   }
   final count = countOnly ? (observation.item.quantity ?? 1) : 1.0;
   if (count <= 0) return observation.unitPrice;
-  return UnitPrice(observation.price / (count * size.amount), size.unit);
+  return UnitPrice(observation.paidPrice / (count * size.amount), size.unit);
 }
 
 /// Regroupe les observations par produit, en conservant l'ordre de première apparition.

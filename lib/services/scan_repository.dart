@@ -617,13 +617,12 @@ class ScanRepository {
     if (store.isEmpty) return null;
     final articles = getArticlesForProduct(productId);
     if (articles.isEmpty) return null;
-    // Référence : de préférence un scan d'un seul article (une ligne de ticket
-    // « x 2 » est un pack, sa contenance ne vaut pas pour un prix à l'unité)
-    final reference = articles.firstWhere(
-      (a) => !(a.unit?.trim().startsWith('x ') ?? false),
-      orElse: () => articles.first,
-    );
-    final isPack = reference.unit?.trim().startsWith('x ') ?? false;
+    // Référence : de préférence un scan d'un seul article (la contenance d'une
+    // ligne de ticket « 2 x 1 L » ou « 3 unité » ne vaut pas pour un prix à l'unité)
+    bool isLine(ScannedItem a) =>
+        (a.unit?.trim().startsWith('x ') ?? false) || ticketLineCount(a.quantity, a.unit) != 1;
+    final reference = articles.firstWhere((a) => !isLine(a), orElse: () => articles.first);
+    final isPack = isLine(reference);
     final when = date ?? DateTime.now();
     final id = 'manual_${when.microsecondsSinceEpoch}';
     final item = ScannedItem(
@@ -815,6 +814,10 @@ class ScanRepository {
           'price': articleMap['price'],
           'quantity': articleMap['quantity'],
           'unit': articleMap['unit'],
+          // Une ligne de ticket « 2 × Lait » porte le prix des deux
+          'articleCount': _scansBox.get(articleMap['scanId'])?['type'] == 'ticket'
+              ? ticketLineCount((articleMap['quantity'] as num?)?.toDouble(), articleMap['unit'] as String?)
+              : 1.0,
         });
       }
     }
