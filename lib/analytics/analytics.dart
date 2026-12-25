@@ -15,3 +15,4 @@ export 'healthier_equivalents.dart';
 export 'price_advice.dart';
 export 'scan_verdict.dart';
 export 'store_price_rows.dart';
+export 'store_catalog.dart';

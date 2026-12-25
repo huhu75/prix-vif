@@ -104,6 +104,16 @@ UnitPrice? unitPriceOf(ProductObservation observation, PackageSize? size) {
   return UnitPrice(observation.paidPrice / (count * size.amount), size.unit);
 }
 
+/// Vraie photo du produit : celle du relevé le plus récent qui en a une
+String? productImageUrl(Iterable<ProductObservation> observations) {
+  final sorted = [...observations]..sort((a, b) => b.date.compareTo(a.date));
+  for (final o in sorted) {
+    final url = o.item.imageUrl;
+    if (url != null && url.startsWith('http') && !url.contains('placeholder')) return url;
+  }
+  return null;
+}
+
 /// Regroupe les observations par produit, en conservant l'ordre de première apparition.
 Map<String, List<ProductObservation>> groupByProduct(Iterable<ProductObservation> observations) {
   final groups = <String, List<ProductObservation>>{};

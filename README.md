@@ -8,6 +8,14 @@
 
 ## 📋 Historique des versions
 
+### v2.14.0 — 2026-12-25 — La vue par magasin
+
+- **Ajouté** : dans **Produits**, la puce **Magasins**, juste après « Tous » : une ligne par magasin, avec son nombre de produits, combien y sont les moins chers et, dès 3 produits en commun, son écart avec le magasin le moins cher (« +10 % que Leclerc »). La recherche en bas y trouve un magasin par son nom ou par un de ses produits
+- **Ajouté** : la **page d'un magasin** (`StoreProductsScreen`), en touchant sa ligne : tous les prix relevés là, rangés selon ce qu'ils valent. « Le moins cher ici », « Moins cher ailleurs » (avec le prix et le nom de l'autre magasin, le plus gros écart d'abord), « Pas encore comparé », puis « Prix ancien, à vérifier » (plus de 60 jours). Un tap sur un produit ouvre sa fiche
+- **Corrigé** : « Où faire mes courses ? » disparaissait dès que Ma liste contenait un produit. Il est maintenant toujours visible sous la liste des magasins, et la carte « Ton panier est moins cher chez … » de l'Accueil y mène
+- **Ajouté** : calcul `StoreCatalog` (`lib/analytics/store_catalog.dart`), avec les mêmes règles que le comparatif d'un produit (dernier prix de chaque magasin, prix d'un article, prix anciens hors comparaison) ; tests `test/analytics/store_catalog_test.dart` et `test/screens/store_products_screen_test.dart`
+- **Modifié** : la photo d'un produit est choisie à un seul endroit (`productImageUrl`) et affichée par `ProductThumbnail`
+
 ### v2.13.1 — 2026-12-25 — Deux laits ne sont pas une hausse
 
 - **Corrigé** : une ligne de ticket de plusieurs articles (« 2 × Lait, 2,10 € ») se compare maintenant au prix **d'un** article (1,05 €) partout : hausses et baisses, comparatif des magasins, verdict et garde-fou du Résultat du scan, « Toujours X € », Où économiser, derniers scans, panier habituel, Ma liste, « Taper ou chercher », page Catégorie, conseil d'achat, courbe et relevés de la fiche. Avant, deux laits achetés ensemble passaient pour une hausse de 100 %, et le magasin pour le plus cher. Tes relevés déjà enregistrés sont corrigés d'eux-mêmes : rien n'est modifié dans tes données
@@ -490,7 +498,7 @@
 ### 🏠 Accueil
 - **En-tête fixe**, comme Leboncoin : un petit logo et la barre **Rechercher sur Prix Vif** (ouvre l'onglet Produits)
 - **Raccourcis de catégorie** (dès 3 catégories connues) : un rond par catégorie, qui ouvre Produits filtré sur cette catégorie
-- **Ton panier est moins cher chez …** (dès 3 produits relevés dans les deux magasins) : le magasin le moins cher pour tes courses habituelles et l'économie sur ces mêmes produits ; un tap ouvre le détail (onglet Ma liste)
+- **Ton panier est moins cher chez …** (dès 3 produits relevés dans les deux magasins) : le magasin le moins cher pour tes courses habituelles et l'économie sur ces mêmes produits ; un tap ouvre le détail (Produits, puce Magasins)
 - **Où économiser** : les produits pour lesquels changer de magasin rapporte le plus
 - Tant que rien n'a été scanné : une invitation à scanner un premier produit (ou un ticket). Au tout premier lancement, l'app montre des **exemples**, signalés comme tels ; ils disparaissent dès ton premier prix enregistré (avec « Annuler »)
 - **Tes derniers scans** : chaque produit avec son prix, son magasin et une pastille « Meilleur prix » ou « +0,14 € » s'il est moins cher ailleurs
@@ -515,7 +523,7 @@
 
 ### 🏷️ Produits
 - **Une seule liste** : chaque produit avec sa photo, le nombre de prix relevés et de magasins, et son meilleur prix (en vert avec le magasin s'il est moins cher qu'ailleurs) ; les plus récents d'abord
-- **Puces** : **Tous**, **En hausse** et **En baisse** (prix avant / après dans le même magasin, et le magasin moins cher pour une hausse ; en tête de **En hausse**, **Ton inflation** par magasin, avec ses produits d'un tap), **Catégories** (chaque catégorie avec son moins cher au kg / L ; un tap ouvre la **page Catégorie** : tous les produits relevés, du moins cher au plus cher au kg / L, avec Nutri-Score)
+- **Puces** : **Tous**, **Magasins** (chaque magasin avec son nombre de produits et son écart avec le moins cher, puis **Où faire mes courses ?** ; un tap ouvre la **page du magasin** : tous ses prix, d'abord les moins chers ici, puis ceux qui sont moins chers ailleurs et où), **En hausse** et **En baisse** (prix avant / après dans le même magasin, et le magasin moins cher pour une hausse ; en tête de **En hausse**, **Ton inflation** par magasin, avec ses produits d'un tap), **Catégories** (chaque catégorie avec son moins cher au kg / L ; un tap ouvre la **page Catégorie** : tous les produits relevés, du moins cher au plus cher au kg / L, avec Nutri-Score)
 - **Recherche en bas de l'écran**, sous le pouce : nom, marque, catégorie, magasin ou code-barres, sans souci d'accents ni de faute de frappe
 - **Fiche produit** (en touchant un produit), sur une seule page : le produit, où l'acheter (le moins cher en vert, à éviter en rouge, prix au kg / L à côté de chaque prix), l'évolution du prix, **Mieux choisir** (si Nutri-Score D ou E : jusqu'à 3 équivalents mieux notés de la catégorie, ceux du foyer avec leur prix d'abord, puis Open Food Facts avec + Ma liste), le moins cher dans la catégorie, les infos Open Food Facts repliables. Toucher un magasin permet de le changer (pour ce produit ou partout), de corriger son dernier prix ou de le retirer. En bas : **Ajouter un prix** sans scanner, et **Modifier** (corriger un prix, magasin, catégorie, Pas le bon produit ?, Supprimer)
 - **Prix au kg / L** : chaque article de contenance connue affiche son prix normalisé (ex. `1,49 €/L`) ; la contenance manquante se saisit en un tap (quantité + unité)
@@ -668,6 +676,7 @@ prix_vif/
 │   │   ├── dashboard_stats.dart      # Ce que lisent l'Accueil, Produits et Ma liste
 │   │   ├── store_comparison.dart     # Dernier prix de chaque magasin (où l'acheter)
 │   │   ├── store_price_rows.dart     # Lignes du comparatif (moins cher, à éviter, prix ancien)
+│   │   ├── store_catalog.dart        # Tous les produits d'un magasin et ce qu'ils valent face aux autres
 │   │   ├── scan_verdict.dart         # Verdict du Résultat du scan, évolution ici, garde-fou
 │   │   ├── known_products.dart       # Produits du foyer : reconnus sans Open Food Facts, recherche au scanner
 │   │   ├── price_changes.dart        # Hausses et baisses dans un même magasin
@@ -702,6 +711,7 @@ prix_vif/
 │   │   ├── products_screen.dart      # Onglet Produits : liste unique, puces, recherche en bas
 │   │   ├── my_list_screen.dart       # Onglet Ma liste : liste de courses + synthèse, ou panier habituel si vide
 │   │   ├── profile_screen.dart       # Onglet Profil : relevés, historique, magasins, export, réglages
+│   │   ├── store_products_screen.dart # Page d'un magasin : tous ses prix, les moins chers ici d'abord
 │   │   ├── stores_screen.dart        # Mes magasins : ajouter, renommer, retirer
 │   │   ├── history_screen.dart       # Historique des scans (depuis le Profil)
 │   │   ├── session_detail_screen.dart # Détails d'une session
@@ -710,6 +720,8 @@ prix_vif/
 │   └── widgets/
 │       ├── price_card.dart           # Cartes produits (avec Nutri-Score et prix au kg / L)
 │       ├── store_prices_card.dart    # Comparatif des magasins d'un produit connu (au scan)
+│       ├── store_product_row.dart    # Un produit dans la page d'un magasin : prix ici et ailleurs
+│       ├── product_thumbnail.dart    # Vignette d'un produit (photo ou icône)
 │       ├── app_nav_bar.dart          # Barre du bas : 4 onglets et bouton Scanner central
 │       ├── article_edit_dialog.dart  # Correction / suppression d'un article enregistré
 │       ├── undo_snack_bar.dart       # Message « Annuler » après une suppression (5 secondes)
@@ -873,6 +885,6 @@ Les contributions sont bienvenues ! Ouvrez un Issue ou Pull Request.
 
 *© 2026 - Prix Vif Scanner - Application complète de scan alimentaire*
 
-*Dernière mise à jour : 25 Décembre 2026 (v2.13.1 — voir Historique des versions)*
+*Dernière mise à jour : 25 Décembre 2026 (v2.14.0 — voir Historique des versions)*
 *Règles IA et documentation technique : Voir CLAUDE.md (seul fichier d'instructions, lu aussi par Mistral Vibe via AGENTS.md et par Gemini CLI ; le README est versionné à chaque étape)*
-*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser, « Ton inflation » (le panier habituel par magasin, sur 3 mois) et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, lignes de plusieurs articles comparées au prix d'un seul, données corrigeables et export CSV, suppressions immédiates avec « Annuler », exemples du premier lancement signalés puis retirés au premier vrai prix ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
+*Statut : ✅ Navigation v2 terminée : barre du bas (Accueil, Produits, Ma liste, Profil) et bouton Scanner central ; scanner plein écran en un tap avec Résultat du scan (verdict en une phrase et évolution ici, comparatif où aller / où éviter avec l'âge des prix, « Toujours X € » sans clavier, garde-fou sur les prix inhabituels, magasin pré-rempli, enregistrement et annulation) ; jamais bloqué en rayon : « Taper ou chercher » (code tapé, tes produits, Open Food Facts, produit sans code-barres) et produit inconnu nommé sur place puis reconnu ; Accueil avec recherche fixée en haut, panier sur de vrais prix, où économiser, « Ton inflation » (le panier habituel par magasin, sur 3 mois) et hausses ; onglet Produits en une seule liste (puces, recherche tolérante en bas) et vue par magasin (puce Magasins, page de chaque magasin) ; fiche produit sur une page (où l'acheter, évolution, catégorie, infos ; Ajouter un prix et Modifier en bas) ; Ma liste, vraie liste de courses avec meilleur magasin et panier panaché, utilisable en magasin (cases à cocher, « Retirer les cochés », « Par magasin », « Je suis chez X », produit scanné coché tout seul) ; prix affichés à la française ; tickets via Mistral (clé dans `.env`) qui apprennent (ligne déjà vue reconnue avec son produit et sa contenance, tes produits proposés d'abord), fallback OPF/OBF, prix au kg / L à côté de chaque prix et vraie page Catégorie, « Mieux choisir » (3 équivalents mieux notés d'un produit Nutri-Score D/E, ceux du foyer puis Open Food Facts) sur la fiche et au scan, lignes de plusieurs articles comparées au prix d'un seul, données corrigeables et export CSV, suppressions immédiates avec « Annuler », exemples du premier lancement signalés puis retirés au premier vrai prix ; un seul fichier d'instructions (`CLAUDE.md`) pour Claude, Mistral Vibe et Gemini, avec préfixe de branche par assistant*
