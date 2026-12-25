@@ -12,6 +12,7 @@ import 'screens/products_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/session_detail_screen.dart';
 import 'screens/product_detail_screen.dart';
+import 'screens/store_products_screen.dart';
 import 'services/scan_repository.dart';
 import 'services/mistral_service.dart';
 import 'services/category_service.dart';
@@ -61,7 +62,6 @@ class _MainScreenState extends State<MainScreen> {
   // Onglets de la barre du bas : Accueil (0), Produits (1), Ma liste (2), Profil (3)
   static const int homeTab = 0;
   static const int productsTab = 1;
-  static const int listTab = 2;
 
   static const _navItems = [
     AppNavItem(Icons.home_outlined, Icons.home, 'Accueil'),
@@ -234,6 +234,17 @@ class _MainScreenState extends State<MainScreen> {
     ));
   }
 
+  /// Page d'un magasin (puce « Magasins » de Produits)
+  Future<void> _openStore(String storeName) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StoreProductsScreen(
+        repository: _repository,
+        storeName: storeName,
+        onChanged: _reloadSessions,
+      ),
+    ));
+  }
+
   /// Profil › Historique des scans
   void _openHistory() {
     Navigator.of(context).push(MaterialPageRoute(
@@ -334,7 +345,7 @@ class _MainScreenState extends State<MainScreen> {
         onProductTap: _openProductDetail,
         categories: _categories,
         onCategoryTap: _openCategory,
-        onOpenBasket: () => _goToTab(listTab),
+        onOpenBasket: () => _openProducts(filter: ProductsFilter.stores),
       ),
       ProductsScreen(
         // Nouvelle demande (recherche, catégorie, « Tout voir ») : écran recréé sur la puce demandée
@@ -346,6 +357,7 @@ class _MainScreenState extends State<MainScreen> {
         initialQuery: _productsQuery,
         onProductTap: _openProductDetail,
         onCategoryTap: _openCategory,
+        onStoreTap: _openStore,
       ),
       MyListScreen(
         key: const ValueKey('my_list_screen'),

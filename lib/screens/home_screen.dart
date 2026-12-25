@@ -57,7 +57,7 @@ class HomeScreen extends StatelessWidget {
   /// Raccourci de catégorie : onglet Produits, filtré sur cette catégorie
   final ValueChanged<ProductCategory>? onCategoryTap;
 
-  /// Carte du panier : le détail (onglet Ma liste)
+  /// Carte du panier : le détail (Produits, puce Magasins)
   final VoidCallback? onOpenBasket;
 
   /// Nombre de raccourcis de catégorie affichés, et minimum pour afficher la

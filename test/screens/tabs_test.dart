@@ -100,7 +100,7 @@ void main() {
     testWidgets('une seule liste : chaque produit avec son magasin le moins cher, fiche sur Magasins', (tester) async {
       await tester.pumpWidget(products(_sessions()));
 
-      for (final label in ['Tous 2', 'En hausse 1', 'En baisse 0', 'Catégories 0']) {
+      for (final label in ['Tous 2', 'Magasins 2', 'En hausse 1', 'En baisse 0', 'Catégories 0']) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       // Lait : 3 prix, 2 magasins, le moins cher chez Leclerc ; Beurre : un seul magasin

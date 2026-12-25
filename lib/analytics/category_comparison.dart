@@ -119,9 +119,7 @@ class CategoryGroup {
       categoryById.putIfAbsent(category.id, () => category);
       final size = productPackageSize(observations);
       final byDate = [...observations]..sort((a, b) => b.date.compareTo(a.date));
-      final imageUrl = byDate
-          .map((o) => o.item.imageUrl)
-          .firstWhere((u) => u != null && u.startsWith('http') && !u.contains('placeholder'), orElse: () => null);
+      final imageUrl = productImageUrl(observations);
       final nutriscore = byDate
           .map((o) => o.item.nutriscore)
           .firstWhere((n) => n != null && n.trim().isNotEmpty, orElse: () => null);

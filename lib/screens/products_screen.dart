@@ -1,6 +1,6 @@
 // Onglet Produits : une seule liste de tes produits, avec le magasin le moins
-// cher, des puces (Tous, En hausse, En baisse, Catégories) et la recherche en
-// bas de l'écran, sous le pouce
+// cher, des puces (Tous, Magasins, En hausse, En baisse, Catégories) et la
+// recherche en bas de l'écran, sous le pouce
 import 'package:flutter/material.dart';
 
 import '../analytics/analytics.dart';
@@ -12,11 +12,13 @@ import '../utils/price_format.dart';
 import '../widgets/dashboard/dashboard_card.dart';
 import '../widgets/dashboard/empty_dashboard_state.dart';
 import '../widgets/dashboard/inflation_card.dart';
+import '../widgets/dashboard/stores_tab.dart' show BasketCard;
 import '../widgets/magic_title.dart';
+import '../widgets/product_thumbnail.dart';
 import 'home_screen.dart' show ProductTap, categoryIcon;
 
 /// Puces de l'onglet Produits
-enum ProductsFilter { all, increases, decreases, categories }
+enum ProductsFilter { all, stores, increases, decreases, categories }
 
 /// Un produit de la liste : prix par magasin, nombre de prix relevés, image
 class _ProductEntry {
@@ -45,6 +47,9 @@ class ProductsScreen extends StatefulWidget {
   /// Ouvre la page d'une catégorie (puce « Catégories »)
   final ValueChanged<ProductCategory>? onCategoryTap;
 
+  /// Ouvre la page d'un magasin (puce « Magasins »)
+  final ValueChanged<String>? onStoreTap;
+
   /// Puce choisie à l'ouverture (ex. « En hausse » depuis l'accueil)
   final ProductsFilter initialFilter;
 
@@ -60,6 +65,7 @@ class ProductsScreen extends StatefulWidget {
     this.categories = const {},
     required this.onProductTap,
     this.onCategoryTap,
+    this.onStoreTap,
     this.initialFilter = ProductsFilter.all,
     this.focusSearch = false,
     this.initialQuery = '',
@@ -108,21 +114,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
           _ProductEntry(
             prices: prices,
             priceCount: observations.length,
-            imageUrl: _imageOf(observations),
+            imageUrl: productImageUrl(observations),
             lastDate: observations.map((o) => o.date).reduce((a, b) => a.isAfter(b) ? a : b),
             category: stats.categoryOf(prices),
           ),
     ];
-  }
-
-  /// Image du relevé le plus récent qui en a une vraie
-  static String? _imageOf(List<ProductObservation> observations) {
-    final sorted = [...observations]..sort((a, b) => b.date.compareTo(a.date));
-    for (final o in sorted) {
-      final url = o.item.imageUrl;
-      if (url != null && url.startsWith('http') && !url.contains('placeholder')) return url;
-    }
-    return null;
   }
 
   double? _scoreOf(_ProductEntry entry) => _query.score(
@@ -155,6 +151,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
       _query.matches(name: group.category.label) ||
       group.offers.any((o) => _query.matches(name: o.name, brand: o.brand, stores: [o.storeName]));
 
+  bool _storeMatches(StoreCatalog catalog) =>
+      _query.isEmpty ||
+      _query.matches(name: catalog.storeName) ||
+      catalog.products.any((p) => _query.matches(name: p.name, brand: p.product.brand));
+
   @override
   Widget build(BuildContext context) {
     final appBar = AppBar(title: const NeonTitle(text: 'PRODUITS', fontSize: 20));
@@ -168,6 +169,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final increases = stats.increases.where(_changeMatches).toList();
     final decreases = stats.decreases.where(_changeMatches).toList();
     final groups = stats.categoryGroups.where(_groupMatches).toList();
+    final stores = StoreCatalog.calculate(widget.sessions).where(_storeMatches).toList();
     final visible = _visibleEntries(entries);
     // « Ton inflation », avec les hausses (pas pendant une recherche) : en tête
     // dès qu'elle dit quelque chose, sinon après la liste
@@ -180,6 +182,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     final counts = {
       ProductsFilter.all: visible.length,
+      ProductsFilter.stores: stores.length,
       ProductsFilter.increases: increases.length,
       ProductsFilter.decreases: decreases.length,
       ProductsFilter.categories: groups.length,
@@ -207,6 +210,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   empty: _query.isEmpty
                       ? 'Scanne des produits en magasin : ils apparaîtront ici avec le magasin le moins cher.'
                       : 'Aucun produit ne correspond à « ${_search.text.trim()} ».',
+                ),
+              ProductsFilter.stores => _list(
+                  [
+                    for (final catalog in stores)
+                      _StoreRow(
+                        catalog: catalog,
+                        basket: stats.shoppingBasket,
+                        onTap: widget.onStoreTap == null ? null : () => widget.onStoreTap!(catalog.storeName),
+                      ),
+                  ],
+                  // Le détail de « Ton panier est moins cher chez … » (pas pendant une recherche)
+                  bottom: _query.isEmpty ? BasketCard(analysis: stats.shoppingBasket) : null,
+                  header: 'Touche un magasin pour voir tous ses prix',
+                  empty: _query.isEmpty
+                      ? 'Aucun magasin pour l\'instant : ils arrivent avec tes premiers prix.'
+                      : 'Aucun magasin ne correspond à « ${_search.text.trim()} ».',
                 ),
               ProductsFilter.increases || ProductsFilter.decreases => _list(
                   [
@@ -278,7 +297,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 }
 
-/// Puces Tous · En hausse · En baisse · Catégories, avec leur nombre
 /// Les produits affichés sont les exemples du premier lancement
 class _DemoBanner extends StatelessWidget {
   const _DemoBanner();
@@ -311,6 +329,7 @@ class _DemoBanner extends StatelessWidget {
   }
 }
 
+/// Puces Tous · Magasins · En hausse · En baisse · Catégories, avec leur nombre
 class _FilterChips extends StatelessWidget {
   final ProductsFilter selected;
   final Map<ProductsFilter, int> counts;
@@ -320,6 +339,7 @@ class _FilterChips extends StatelessWidget {
 
   static const _labels = {
     ProductsFilter.all: ('Tous', Icons.local_offer_outlined),
+    ProductsFilter.stores: ('Magasins', Icons.storefront_outlined),
     ProductsFilter.increases: ('En hausse', Icons.trending_up),
     ProductsFilter.decreases: ('En baisse', Icons.trending_down),
     ProductsFilter.categories: ('Catégories', Icons.category_outlined),
@@ -472,30 +492,98 @@ class _CategoryRow extends StatelessWidget {
   }
 }
 
-/// Vignette d'un produit : sa photo, sinon une icône
-class _ProductImage extends StatelessWidget {
-  final String? url;
+/// Un magasin : ses produits, ceux qui y sont le moins chers et, dès qu'on peut
+/// conclure, son écart avec le magasin le moins cher
+class _StoreRow extends StatelessWidget {
+  final StoreCatalog catalog;
+  final ShoppingBasketAnalysis? basket;
+  final VoidCallback? onTap;
 
-  const _ProductImage({required this.url});
+  const _StoreRow({required this.catalog, required this.basket, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final image = url;
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: image != null ? 0.95 : 0.06),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: image != null
-          ? Image.network(
-              image,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted),
+    final store = catalog.storeName;
+    final count = catalog.products.length;
+    final best = catalog.bestCount;
+    final basket = this.basket;
+    final isCheapest = basket != null && basket.isConclusive && basket.bestStore.storeName == store;
+    // Même règle que « Où faire mes courses ? » : au moins 3 produits en commun
+    final cost = basket?.stores
+        .skip(1)
+        .where((s) =>
+            s.storeName == store &&
+            s.commonWithBest >= ShoppingBasketAnalysis.minCommonProducts &&
+            s.extraVsBest > 0.01)
+        .firstOrNull;
+    return _GlassRow(
+      rowKey: ValueKey('store_row_$store'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: (isCheapest ? AppTheme.success : AppTheme.primary).withValues(alpha: 0.2),
+            child: Text(
+              store.characters.first.toUpperCase(),
+              style: TextStyle(
+                color: isCheapest ? AppTheme.success : AppTheme.primary,
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  store,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700, fontSize: 16),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$count produit${count > 1 ? 's' : ''}'
+                  '${best > 0 ? ' · $best moins cher${best > 1 ? 's' : ''} ici' : ''}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (isCheapest)
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Icon(Icons.emoji_events, color: AppTheme.success, size: 20),
+                Text(
+                  'le moins cher',
+                  style: TextStyle(color: AppTheme.success, fontWeight: FontWeight.w700, fontSize: 12),
+                ),
+              ],
             )
-          : const Icon(Icons.shopping_bag_outlined, color: AppTheme.textMuted),
+          else if (cost != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatSignedPercent(cost.percentVsBest),
+                  style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                Text(
+                  'que ${basket!.bestStore.storeName}',
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          if (onTap != null) const Icon(Icons.chevron_right, color: AppTheme.textMuted),
+        ],
+      ),
     );
   }
 }
@@ -545,7 +633,7 @@ class _ProductRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          _ProductImage(url: entry.imageUrl),
+          ProductThumbnail(url: entry.imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -614,7 +702,7 @@ class _ChangeRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          _ProductImage(url: imageUrl),
+          ProductThumbnail(url: imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
