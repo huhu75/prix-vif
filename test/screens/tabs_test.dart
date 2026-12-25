@@ -40,6 +40,29 @@ List<ScanSession> _sessions() {
   ];
 }
 
+/// Chez Carrefour, trois produits relevés il y a 3 mois et cette semaine : seul
+/// le pain a augmenté (2,00 € → 2,35 €). Chez Lidl, deux produits seulement.
+List<ScanSession> _inflationSessions() {
+  final before = DateTime(2026, 9, 3);
+  final now = DateTime(2026, 11, 28);
+  return [
+    ScanSession(id: 'avant', date: before, items: [
+      _item('1', 'Lait', 1.00, 'Carrefour', before),
+      _item('2', 'Pain', 2.00, 'Carrefour', before),
+      _item('3', 'Café', 4.00, 'Carrefour', before),
+      _item('4', 'Lait', 0.90, 'Lidl', before),
+      _item('5', 'Pain', 1.80, 'Lidl', before),
+    ]),
+    ScanSession(id: 'maintenant', date: now, items: [
+      _item('6', 'Lait', 1.00, 'Carrefour', now),
+      _item('7', 'Pain', 2.35, 'Carrefour', now),
+      _item('8', 'Café', 4.00, 'Carrefour', now),
+      _item('9', 'Lait', 0.90, 'Lidl', now),
+      _item('10', 'Pain', 1.80, 'Lidl', now),
+    ]),
+  ];
+}
+
 /// Laisse les écritures Hive (vraies E/S) se terminer
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 15; i++) {
@@ -125,6 +148,53 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('products_filter_decreases')));
       await tester.pump();
       expect(find.text('Aucune baisse depuis tes derniers achats.'), findsOneWidget);
+    });
+
+    testWidgets('En hausse : « Ton inflation » par magasin, le détail d\'un tap, la fiche sur Évolution', (tester) async {
+      await tester.pumpWidget(products(_inflationSessions(), filter: ProductsFilter.increases));
+
+      // Carrefour : 7,00 € → 7,35 € ; Lidl n'a que deux produits relevés deux fois
+      expect(find.text('Ton inflation'), findsOneWidget);
+      expect(find.text('Les 3 mêmes produits\n7,00 € → 7,35 €'), findsOneWidget);
+      expect(find.text('en 3 mois'), findsOneWidget);
+      expect(find.text('Pas encore assez de produits relevés deux fois : Lidl.'), findsOneWidget);
+      final card = find.byKey(const ValueKey('inflation_card'));
+      expect(find.descendant(of: card, matching: find.text('+5 %')), findsOneWidget);
+
+      // Le détail : ce qui pèse le plus d'abord, puis se replie
+      expect(find.byKey(const ValueKey('inflation_product_pain')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('inflation_store_Carrefour')));
+      await tester.pump();
+      expect(find.text('2,00 € → 2,35 €'), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('+0,35 €')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('même prix')), findsNWidgets(2));
+      await tester.tap(find.byKey(const ValueKey('inflation_product_pain')));
+      expect((openedProduct, openedTab), ('pain', 1));
+      await tester.tap(find.byKey(const ValueKey('inflation_store_Carrefour')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('inflation_product_pain')), findsNothing);
+
+      // Ni pendant une recherche, ni avec les autres puces
+      await tester.enterText(find.byKey(const ValueKey('products_search')), 'pain');
+      await tester.pump();
+      expect(card, findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('products_search')), '');
+      await tester.pump();
+      expect(card, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('products_filter_all')));
+      await tester.pump();
+      expect(card, findsNothing);
+    });
+
+    testWidgets('En hausse : pas assez de relevés, ce qu\'il faut pour voir son inflation', (tester) async {
+      await tester.pumpWidget(products(_sessions(), filter: ProductsFilter.increases));
+      expect(find.text('Ton inflation'), findsNothing);
+      expect(find.byKey(const ValueKey('inflation_not_conclusive')), findsOneWidget);
+      // Après la liste des hausses, qui passe d'abord
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('inflation_not_conclusive'))).dy,
+        greaterThan(tester.getTopLeft(find.text('+20 %')).dy),
+      );
     });
 
     testWidgets('Catégories : toutes les marques d\'une catégorie', (tester) async {

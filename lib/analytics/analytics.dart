@@ -1,6 +1,7 @@
 /// Calculs d'analyse des prix, indépendants de l'interface (testables seuls).
 library;
 
+export 'basket_inflation.dart';
 export 'dashboard_stats.dart';
 export 'known_products.dart';
 export 'price_changes.dart';

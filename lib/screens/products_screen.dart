@@ -11,6 +11,7 @@ import '../utils/product_search.dart';
 import '../utils/price_format.dart';
 import '../widgets/dashboard/dashboard_card.dart';
 import '../widgets/dashboard/empty_dashboard_state.dart';
+import '../widgets/dashboard/inflation_card.dart';
 import '../widgets/magic_title.dart';
 import 'home_screen.dart' show ProductTap, categoryIcon;
 
@@ -168,6 +169,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final decreases = stats.decreases.where(_changeMatches).toList();
     final groups = stats.categoryGroups.where(_groupMatches).toList();
     final visible = _visibleEntries(entries);
+    // « Ton inflation », avec les hausses (pas pendant une recherche) : en tête
+    // dès qu'elle dit quelque chose, sinon après la liste
+    final inflation = _filter == ProductsFilter.increases && _query.isEmpty
+        ? InflationCard(
+            inflation: stats.inflation,
+            onProductTap: (id, name) => widget.onProductTap(id, name, initialTabIndex: _evolutionTab),
+          )
+        : null;
 
     final counts = {
       ProductsFilter.all: visible.length,
@@ -208,6 +217,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         onTap: () => widget.onProductTap(change.productId, change.name, initialTabIndex: _evolutionTab),
                       ),
                   ],
+                  top: stats.inflation.isConclusive ? inflation : null,
+                  bottom: stats.inflation.isConclusive ? null : inflation,
                   header: 'Par rapport à ton achat précédent du même produit, dans le même magasin',
                   empty: _filter == ProductsFilter.increases
                       ? 'Aucune hausse depuis tes derniers achats.'
@@ -241,11 +252,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  Widget _list(List<Widget> rows, {required String empty, String? header}) {
+  Widget _list(List<Widget> rows, {required String empty, String? header, Widget? top, Widget? bottom}) {
     return ListView(
       key: ValueKey('products_list_${_filter.name}'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       children: [
+        if (top != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: top),
         if (header != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -260,6 +272,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           )
         else
           for (final row in rows) Padding(padding: const EdgeInsets.only(bottom: 10), child: row),
+        if (bottom != null) Padding(padding: const EdgeInsets.only(top: 10), child: bottom),
       ],
     );
   }
